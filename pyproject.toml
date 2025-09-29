@@ -5,10 +5,9 @@ description = "A production-ready Text-to-Image generation service with automati
 authors = ["Your Name <your.email@example.com>"]
 readme = "README.md"
 license = "MIT"
-homepage = "https://github.com/your-username/image-generator-service"
-repository = "https://github.com/your-username/image-generator-service"
-documentation = "https://github.com/your-username/image-generator-service#readme"
-keywords = ["text-to-image", "diffusion", "stable-diffusion", "sanic", "machine-learning", "api", "image-hosting"]
+homepage = "https://github.com/Duan-JM/image-generator-service.git"
+repository = "https://github.com/Duan-JM/image-generator-service.git"
+keywords = ["text-to-image", "sanic", "machine-learning", "api", "image-hosting"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
