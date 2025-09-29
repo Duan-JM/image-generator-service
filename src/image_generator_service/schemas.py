@@ -15,7 +15,7 @@ from datetime import datetime
 from enum import Enum
 from typing import Any, Dict, List, Optional
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_validator
 
 
 class ImageFormat(str, Enum):
@@ -235,6 +235,11 @@ class GeneratedImage(BaseModel):
 
     created_at: datetime = Field(default_factory=datetime.utcnow, description="Creation timestamp")
 
+    @field_serializer("created_at")
+    def serialize_created_at(self, value: datetime) -> str:
+        """Serialize datetime to ISO format string."""
+        return value.isoformat() + "Z" if value else None
+
 
 class ImageGenerationResponse(BaseModel):
     """
@@ -335,6 +340,11 @@ class HealthResponse(BaseModel):
     )
     timestamp: datetime = Field(default_factory=datetime.utcnow, description="Response timestamp")
 
+    @field_serializer("timestamp")
+    def serialize_timestamp(self, value: datetime) -> str:
+        """Serialize datetime to ISO format string."""
+        return value.isoformat() + "Z" if value else None
+
 
 class ErrorResponse(BaseModel):
     """
@@ -369,6 +379,11 @@ class ErrorResponse(BaseModel):
     details: Dict[str, Any] = Field(default_factory=dict, description="Additional error details")
     request_id: Optional[str] = Field(default=None, description="Request identifier for tracking")
     timestamp: datetime = Field(default_factory=datetime.utcnow, description="Error timestamp")
+
+    @field_serializer("timestamp")
+    def serialize_timestamp(self, value: datetime) -> str:
+        """Serialize datetime to ISO format string."""
+        return value.isoformat() + "Z" if value else None
 
 
 class ImageEnhancementRequest(BaseModel):

@@ -381,7 +381,8 @@ class ImageSuperResolutionModelManager:
             with torch.inference_mode():
                 # Use processor to prepare inputs
                 inputs = self.processor(images=rgb_images, return_tensors="pt").pixel_values.to(
-                    self.device
+                    device=self.device,
+                    dtype=next(self.model.parameters()).dtype,  # Match model's dtype
                 )
 
                 try:

@@ -490,7 +490,6 @@ class ImageGeneratorService:
                 model_name=self.config.MODEL_NAME,
                 device=self.config.DEVICE,
                 cache_dir=self.config.MODEL_CACHE_DIR,
-                safety_checker=self.config.ENABLE_SAFETY_CHECKER,
             )
 
             # Initialize upload manager

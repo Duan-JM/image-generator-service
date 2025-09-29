@@ -127,6 +127,11 @@ class ImageGeneratorCLI:
             action="store_true",
             help="Enable development mode (debug + single worker + verbose logging)",
         )
+        dev_group.add_argument(
+            "--single-process",
+            action="store_true",
+            help="Run in single process mode (recommended for development and debugging)",
+        )
 
         return parser
 
@@ -268,13 +273,22 @@ class ImageGeneratorCLI:
             ImageGeneratorService = get_service()
             service = ImageGeneratorService(config)
 
-            # Run the service
-            service.run(
-                host=config.HOST,
-                port=config.PORT,
-                workers=config.WORKERS,
-                debug=config.DEBUG,
-            )
+            # Run the service with single process if requested
+            if parsed_args.single_process or parsed_args.dev:
+                service.run(
+                    host=config.HOST,
+                    port=config.PORT,
+                    workers=1,
+                    debug=config.DEBUG,
+                    single_process=True,
+                )
+            else:
+                service.run(
+                    host=config.HOST,
+                    port=config.PORT,
+                    workers=config.WORKERS,
+                    debug=config.DEBUG,
+                )
 
         except KeyboardInterrupt:
             print("\n👋 Shutdown requested by user")

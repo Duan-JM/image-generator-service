@@ -26,9 +26,9 @@ from urllib.parse import urljoin
 import httpx
 from PIL import Image
 
-from .schemas import UploadOptions, ImageHostProvider
-from .utils.exceptions import ImageUploadError, ConfigurationError
-from .utils.logger import setup_logger, PerformanceTimer
+from .schemas import ImageHostProvider, UploadOptions
+from .utils.exceptions import ConfigurationError, ImageUploadError
+from .utils.logger import PerformanceTimer, setup_logger
 
 
 class ImageHostingProvider(ABC):
@@ -115,14 +115,11 @@ class ImgurProvider(ImageHostingProvider):
         """
         client_id = self.config.get("client_id")
         if not client_id:
-            raise ConfigurationError(
-                "Imgur client ID not configured",
-                config_key="IMGUR_CLIENT_ID"
-            )
+            raise ConfigurationError("Imgur client ID not configured", config_key="IMGUR_CLIENT_ID")
 
         # Convert image to base64
         image_bytes = self._image_to_bytes(image, "PNG")
-        image_b64 = base64.b64encode(image_bytes).decode('utf-8')
+        image_b64 = base64.b64encode(image_bytes).decode("utf-8")
 
         # Prepare upload data
         data = {
@@ -143,19 +140,19 @@ class ImgurProvider(ImageHostingProvider):
 
         async with httpx.AsyncClient(timeout=60.0) as client:
             try:
-                response = await client.post(
-                    f"{self.BASE_URL}/image",
-                    json=data,
-                    headers=headers
-                )
+                response = await client.post(f"{self.BASE_URL}/image", json=data, headers=headers)
 
                 if response.status_code != 200:
-                    error_data = response.json() if response.headers.get("content-type", "").startswith("application/json") else {}
+                    error_data = (
+                        response.json()
+                        if response.headers.get("content-type", "").startswith("application/json")
+                        else {}
+                    )
                     raise ImageUploadError(
                         f"Imgur upload failed: {response.status_code}",
                         provider="imgur",
                         status_code=response.status_code,
-                        response_data=error_data
+                        response_data=error_data,
                     )
 
                 result = response.json()
@@ -163,7 +160,7 @@ class ImgurProvider(ImageHostingProvider):
                     raise ImageUploadError(
                         f"Imgur API error: {result.get('data', {}).get('error', 'Unknown error')}",
                         provider="imgur",
-                        response_data=result
+                        response_data=result,
                     )
 
                 data = result["data"]
@@ -180,15 +177,9 @@ class ImgurProvider(ImageHostingProvider):
                 return data["link"], metadata
 
             except httpx.TimeoutException:
-                raise ImageUploadError(
-                    "Imgur upload timed out",
-                    provider="imgur"
-                )
+                raise ImageUploadError("Imgur upload timed out", provider="imgur")
             except httpx.RequestError as e:
-                raise ImageUploadError(
-                    f"Imgur upload network error: {str(e)}",
-                    provider="imgur"
-                )
+                raise ImageUploadError(f"Imgur upload network error: {str(e)}", provider="imgur")
 
 
 class SmMsProvider(ImageHostingProvider):
@@ -219,14 +210,12 @@ class SmMsProvider(ImageHostingProvider):
             ImageUploadError: If upload fails
         """
         api_key = self.config.get("api_key")
-        
+
         # Convert image to bytes
         image_bytes = self._image_to_bytes(image, "PNG")
 
         # Prepare multipart form data
-        files = {
-            "smfile": (filename, image_bytes, "image/png")
-        }
+        files = {"smfile": (filename, image_bytes, "image/png")}
 
         headers = {}
         if api_key:
@@ -235,9 +224,7 @@ class SmMsProvider(ImageHostingProvider):
         async with httpx.AsyncClient(timeout=60.0) as client:
             try:
                 response = await client.post(
-                    f"{self.BASE_URL}/upload",
-                    files=files,
-                    headers=headers
+                    f"{self.BASE_URL}/upload", files=files, headers=headers
                 )
 
                 result = response.json()
@@ -260,7 +247,7 @@ class SmMsProvider(ImageHostingProvider):
                         f"SM.MS upload failed: {error_msg}",
                         provider="sm.ms",
                         status_code=response.status_code,
-                        response_data=result
+                        response_data=result,
                     )
 
                 data = result["data"]
@@ -279,15 +266,9 @@ class SmMsProvider(ImageHostingProvider):
                 return data["url"], metadata
 
             except httpx.TimeoutException:
-                raise ImageUploadError(
-                    "SM.MS upload timed out",
-                    provider="sm.ms"
-                )
+                raise ImageUploadError("SM.MS upload timed out", provider="sm.ms")
             except httpx.RequestError as e:
-                raise ImageUploadError(
-                    f"SM.MS upload network error: {str(e)}",
-                    provider="sm.ms"
-                )
+                raise ImageUploadError(f"SM.MS upload network error: {str(e)}", provider="sm.ms")
 
 
 class LocalStorageProvider(ImageHostingProvider):
@@ -319,7 +300,7 @@ class LocalStorageProvider(ImageHostingProvider):
         name, ext = os.path.splitext(filename)
         if not ext:
             ext = ".png"
-        
+
         timestamp = datetime.utcnow().strftime("%Y%m%d_%H%M%S")
         unique_filename = f"{name}_{timestamp}_{uuid.uuid4().hex[:8]}{ext}"
         file_path = storage_path / unique_filename
@@ -377,9 +358,7 @@ class AwsS3Provider(ImageHostingProvider):
         required_config = ["bucket_name", "region"]
         missing_config = [key for key in required_config if not self.config.get(key)]
         if missing_config:
-            raise ConfigurationError(
-                f"Missing AWS S3 configuration: {missing_config}"
-            )
+            raise ConfigurationError(f"Missing AWS S3 configuration: {missing_config}")
 
         bucket_name = self.config["bucket_name"]
         region = self.config["region"]
@@ -387,7 +366,7 @@ class AwsS3Provider(ImageHostingProvider):
         try:
             # Initialize S3 client
             s3_client = boto3.client(
-                's3',
+                "s3",
                 region_name=region,
                 aws_access_key_id=self.config.get("access_key_id"),
                 aws_secret_access_key=self.config.get("secret_access_key"),
@@ -402,27 +381,22 @@ class AwsS3Provider(ImageHostingProvider):
 
             # Upload to S3
             extra_args = {
-                'ContentType': 'image/png',
+                "ContentType": "image/png",
             }
-            
-            if options.public:
-                extra_args['ACL'] = 'public-read'
 
-            s3_client.put_object(
-                Bucket=bucket_name,
-                Key=key,
-                Body=image_bytes,
-                **extra_args
-            )
+            if options.public:
+                extra_args["ACL"] = "public-read"
+
+            s3_client.put_object(Bucket=bucket_name, Key=key, Body=image_bytes, **extra_args)
 
             # Generate URL
             if options.public:
                 s3_url = f"https://{bucket_name}.s3.{region}.amazonaws.com/{key}"
             else:
                 s3_url = s3_client.generate_presigned_url(
-                    'get_object',
-                    Params={'Bucket': bucket_name, 'Key': key},
-                    ExpiresIn=3600 * 24 * 7  # 7 days
+                    "get_object",
+                    Params={"Bucket": bucket_name, "Key": key},
+                    ExpiresIn=3600 * 24 * 7,  # 7 days
                 )
 
             metadata = {
@@ -447,7 +421,7 @@ class AwsS3Provider(ImageHostingProvider):
             raise ImageUploadError(
                 f"AWS S3 upload failed: {str(e)}",
                 provider="aws_s3",
-                response_data={"error": str(e)}
+                response_data={"error": str(e)},
             )
 
 
@@ -464,10 +438,7 @@ class ImageUploadManager:
             config: Service configuration object
         """
         self.config = config
-        self.logger = setup_logger(
-            f"{__name__}.{self.__class__.__name__}",
-            level=config.LOG_LEVEL
-        )
+        self.logger = setup_logger(f"{__name__}.{self.__class__.__name__}", level=config.LOG_LEVEL)
 
         # Initialize providers
         self.providers = self._initialize_providers()
@@ -488,20 +459,17 @@ class ImageUploadManager:
         # Imgur provider
         if self.config.IMGUR_CLIENT_ID:
             providers[ImageHostProvider.IMGUR.value] = ImgurProvider(
-                {"client_id": self.config.IMGUR_CLIENT_ID},
-                self.logger
+                {"client_id": self.config.IMGUR_CLIENT_ID}, self.logger
             )
 
         # SM.MS provider
         providers[ImageHostProvider.SMMS.value] = SmMsProvider(
-            {"api_key": self.config.SMMS_API_KEY},  # API key is optional for SM.MS
-            self.logger
+            {"api_key": self.config.SMMS_API_KEY}, self.logger  # API key is optional for SM.MS
         )
 
         # Local storage provider
         providers[ImageHostProvider.LOCAL.value] = LocalStorageProvider(
-            {"storage_path": self.config.LOCAL_SAVE_PATH},
-            self.logger
+            {"storage_path": self.config.LOCAL_SAVE_PATH}, self.logger
         )
 
         # AWS S3 provider
@@ -513,7 +481,7 @@ class ImageUploadManager:
                     "access_key_id": self.config.AWS_ACCESS_KEY_ID,
                     "secret_access_key": self.config.AWS_SECRET_ACCESS_KEY,
                 },
-                self.logger
+                self.logger,
             )
 
         return providers
@@ -548,9 +516,7 @@ class ImageUploadManager:
                 raise ConfigurationError("Local storage provider not available")
 
             with PerformanceTimer(self.logger, "Local image save", request_id):
-                local_path, metadata = await local_provider.upload_image(
-                    image, filename, options
-                )
+                local_path, metadata = await local_provider.upload_image(image, filename, options)
 
             return None, local_path, metadata
 
@@ -573,9 +539,9 @@ class ImageUploadManager:
                         "request_id": request_id,
                         "provider": options.provider.value,
                         "url": url,
-                        "filename": filename,
+                        "file_name": filename,
                         "size_bytes": metadata.get("size", 0),
-                    }
+                    },
                 )
 
                 # Also save locally as backup if configured
@@ -590,7 +556,7 @@ class ImageUploadManager:
                     except Exception as e:
                         self.logger.warning(
                             f"Failed to save local backup: {str(e)}",
-                            extra={"request_id": request_id}
+                            extra={"request_id": request_id},
                         )
 
                 return url, local_path, metadata
@@ -598,7 +564,7 @@ class ImageUploadManager:
             except Exception as e:
                 self.logger.error(
                     f"Failed to upload image to {options.provider.value}: {str(e)}",
-                    extra={"request_id": request_id, "filename": filename}
+                    extra={"request_id": request_id, "file_name": filename},
                 )
                 raise
 
