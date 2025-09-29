@@ -1,0 +1,158 @@
+[tool.poetry]
+name = "image-generator-service"
+version = "1.0.0"
+description = "A production-ready Text-to-Image generation service with automatic image hosting support"
+authors = ["Your Name <your.email@example.com>"]
+readme = "README.md"
+license = "MIT"
+homepage = "https://github.com/your-username/image-generator-service"
+repository = "https://github.com/your-username/image-generator-service"
+documentation = "https://github.com/your-username/image-generator-service#readme"
+keywords = ["text-to-image", "diffusion", "stable-diffusion", "sanic", "machine-learning", "api", "image-hosting"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.8",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+    "Topic :: Internet :: WWW/HTTP :: HTTP Servers",
+    "Topic :: Multimedia :: Graphics :: Graphics Conversion",
+]
+packages = [{include = "image_generator_service", from = "src"}]
+
+[tool.poetry.dependencies]
+python = "^3.9"
+# Web framework
+sanic = "^23.6.0"
+sanic-ext = "^23.6.0"
+
+# Machine learning and image generation
+torch = ">=2.6.0"
+torchvision = ">=0.15.0"
+diffusers = ">=0.21.0"
+transformers = ">=4.30.0"
+accelerate = ">=0.22.0"
+xformers = ">=0.0.20"
+
+# Image processing
+Pillow = "^10.0.0"
+opencv-python = "^4.8.0"
+
+# Data validation and serialization
+pydantic = "^2.0.0"
+
+# HTTP client for image hosting
+httpx = "^0.24.0"
+aiofiles = "^23.0.0"
+
+# System monitoring
+psutil = "^5.9.0"
+
+# Configuration file support
+pyyaml = "^6.0"
+
+# Cloud storage support (optional)
+boto3 = "^1.28.0"
+azure-storage-blob = "^12.17.0"
+
+[tool.poetry.group.dev.dependencies]
+# Testing
+pytest = "^7.4.0"
+pytest-asyncio = "^0.21.0"
+pytest-cov = "^4.1.0"
+httpx = "^0.24.0"  # For testing HTTP requests
+sanic-testing = ">=23.6.0"  # For Sanic app testing
+
+# Code quality
+black = "^23.0.0"
+isort = "^5.12.0"
+flake8 = "^6.0.0"
+mypy = "^1.4.0"
+
+# Documentation
+mkdocs = {version = "^1.5.0", optional = true}
+mkdocs-material = {version = "^9.1.0", optional = true}
+
+# Development utilities
+ipython = "^8.14.0"
+jupyter = {version = "^1.0.0", optional = true}
+
+[tool.poetry.group.docs]
+optional = true
+
+[tool.poetry.group.docs.dependencies]
+mkdocs = "^1.5.0"
+mkdocs-material = "^9.1.0"
+
+[tool.poetry.scripts]
+image-generator-service = "image_generator_service.cli:main"
+imggen = "image_generator_service.cli:main"
+
+[build-system]
+requires = ["poetry-core"]
+build-backend = "poetry.core.masonry.api"
+
+# Tool configurations
+[tool.black]
+line-length = 100
+target-version = ['py38']
+include = '\.pyi?$'
+extend-exclude = '''
+/(
+  # directories
+  \.eggs
+  | \.git
+  | \.hg
+  | \.mypy_cache
+  | \.tox
+  | \.venv
+  | build
+  | dist
+  | models
+)/
+'''
+
+[tool.isort]
+profile = "black"
+multi_line_output = 3
+include_trailing_comma = true
+force_grid_wrap = 0
+use_parentheses = true
+ensure_newline_before_comments = true
+line_length = 100
+src_paths = ["src", "tests"]
+
+[tool.mypy]
+python_version = "3.8"
+warn_return_any = true
+warn_unused_configs = true
+disallow_untyped_defs = true
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+minversion = "7.0"
+addopts = "-ra -q --strict-markers --disable-warnings"
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+python_classes = ["Test*"]
+python_functions = ["test_*"]
+asyncio_mode = "auto"
+
+[tool.coverage.run]
+source = ["src"]
+omit = ["tests/*", "*/test_*"]
+
+[tool.coverage.report]
+exclude_lines = [
+    "pragma: no cover",
+    "def __repr__",
+    "raise AssertionError",
+    "raise NotImplementedError",
+    "if __name__ == .__main__.:",
+]

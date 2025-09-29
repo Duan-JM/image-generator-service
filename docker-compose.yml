@@ -1,0 +1,116 @@
+version: '3.8'
+
+services:
+  image-generator-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: image-generator-service:latest
+    container_name: image-generator-service
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      # Server Configuration
+      - IMG_GEN_HOST=0.0.0.0
+      - IMG_GEN_PORT=8000
+      - IMG_GEN_WORKERS=1
+      - IMG_GEN_DEBUG=false
+      
+      # Model Configuration
+      - IMG_GEN_MODEL_NAME=runwayml/stable-diffusion-v1-5
+      - IMG_GEN_DEVICE=auto
+      - IMG_GEN_MODEL_CACHE_DIR=/app/models
+      
+      # Logging
+      - IMG_GEN_LOG_LEVEL=INFO
+      
+      # Image Generation Settings
+      - IMG_GEN_DEFAULT_WIDTH=512
+      - IMG_GEN_DEFAULT_HEIGHT=512
+      - IMG_GEN_DEFAULT_STEPS=20
+      - IMG_GEN_DEFAULT_GUIDANCE_SCALE=7.5
+      - IMG_GEN_MAX_WIDTH=1024
+      - IMG_GEN_MAX_HEIGHT=1024
+      - IMG_GEN_MAX_STEPS=50
+      
+      # Image Hosting Settings
+      - IMG_GEN_AUTO_UPLOAD=true
+      - IMG_GEN_IMAGE_HOST_PROVIDER=local
+      - IMG_GEN_LOCAL_SAVE_PATH=/app/generated_images
+      
+      # Safety Settings
+      - IMG_GEN_ENABLE_SAFETY_CHECKER=true
+      
+      # Image Hosting API Keys (configure as needed)
+      # - IMGUR_CLIENT_ID=your_imgur_client_id
+      # - SMMS_API_KEY=your_smms_api_key
+      
+      # AWS S3 Configuration (if using S3)
+      # - AWS_ACCESS_KEY_ID=your_aws_access_key_id
+      # - AWS_SECRET_ACCESS_KEY=your_aws_secret_access_key
+      # - AWS_BUCKET_NAME=your_s3_bucket_name
+      # - AWS_REGION=us-east-1
+      
+      # Hugging Face Configuration
+      - HF_HOME=/app/models
+      - TRANSFORMERS_CACHE=/app/models
+      - HF_HUB_CACHE=/app/models
+      
+    volumes:
+      # Persistent model cache
+      - ./models:/app/models
+      # Generated images storage
+      - ./generated_images:/app/generated_images
+      # Logs storage
+      - ./logs:/app/logs
+      
+    deploy:
+      resources:
+        limits:
+          memory: 8G
+        reservations:
+          memory: 4G
+          
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 30s
+      retries: 3
+      start_period: 120s
+      
+  # Optional: Nginx reverse proxy
+  nginx:
+    image: nginx:alpine
+    container_name: image-generator-nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./logs/nginx:/var/log/nginx
+    depends_on:
+      - image-generator-service
+    profiles:
+      - "with-nginx"
+      
+  # Optional: Redis for caching/rate limiting
+  redis:
+    image: redis:alpine
+    container_name: image-generator-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    command: redis-server --appendonly yes
+    volumes:
+      - redis_data:/data
+    profiles:
+      - "with-redis"
+      
+volumes:
+  redis_data:
+
+networks:
+  default:
+    name: image-generator-network
