@@ -28,19 +28,94 @@ The service includes built-in rate limiting (configurable via Nginx reverse prox
 
 ## Image Input Support
 
-The service supports multiple image input formats:
-- **Base64 encoded images**: `data:image/{format};base64,{data}`
-- **HTTP/HTTPS URLs**: Direct links to image files
-- **Mixed input**: Combination of base64 and URLs in a single request
+The service supports multiple image input formats for maximum flexibility:
+
+### Input Methods
+
+#### 1. Base64 Encoded Images
+```json
+{
+  "images": ["data:image/png;base64,iVBORw0KGgo..."]
+}
+```
+- Format: `data:image/{format};base64,{data}`
+- Best for: Small images, embedded data, browser uploads
+- No external dependencies
+
+#### 2. HTTP/HTTPS URLs
+```json
+{
+  "images": ["https://example.com/image.jpg"]
+}
+```
+- Direct links to publicly accessible images
+- Automatic download and processing
+- Supports redirects (up to 10 redirects)
+- Best for: Remote images, CDN hosted images
+
+#### 3. Mixed Input
+```json
+{
+  "images": [
+    "https://example.com/image1.jpg",
+    "data:image/png;base64,iVBORw0KGgo..."
+  ]
+}
+```
+- Combine URLs and base64 in single request
+- Process multiple images from different sources
 
 ### Supported Image Formats
-- PNG, JPEG, WebP, BMP, TIFF
+- **PNG** - Lossless compression, transparency support
+- **JPEG/JPG** - Lossy compression, smaller file size
+- **WebP** - Modern format, good compression
+- **BMP** - Uncompressed bitmap
+- **TIFF** - High quality, large files
+- **GIF** - Animated images (first frame only)
 
-### URL Requirements
-- Must use HTTP or HTTPS protocol
-- Image must be accessible without authentication
-- Automatic redirect handling (up to 10 redirects)
-- File size limits apply (configurable, default 10MB)
+### URL Requirements & Limits
+
+| Constraint | Default Value | Description |
+|------------|---------------|-------------|
+| **Protocols** | HTTP, HTTPS | Only these protocols are supported |
+| **Max File Size** | 10MB | Configurable via `IMG_ENHANCE_MAX_IMAGE_SIZE` |
+| **Download Timeout** | 30 seconds | Configurable via `IMG_ENHANCE_DOWNLOAD_TIMEOUT` |
+| **Max Redirects** | 10 | Automatic redirect following |
+| **Authentication** | None | URLs must be publicly accessible |
+
+### URL Error Codes
+
+When URL download fails, the following error codes are returned:
+
+| Error Code | Description |
+|------------|-------------|
+| `HTTP_ERROR` | HTTP status code not 200 (e.g., 404, 403) |
+| `UNSUPPORTED_CONTENT_TYPE` | Image format not supported |
+| `FILE_TOO_LARGE` | Image exceeds size limit |
+| `NETWORK_ERROR` | Connection failed or timeout |
+| `DOWNLOAD_TIMEOUT` | Download exceeded timeout limit |
+| `INVALID_URL_SCHEME` | URL protocol not HTTP/HTTPS |
+| `INVALID_URL_HOSTNAME` | Invalid or unreachable hostname |
+
+### Configuration
+
+Control URL download behavior via environment variables:
+
+```bash
+# Enable/disable URL downloads
+IMG_ENHANCE_ALLOW_URL_DOWNLOAD=true
+
+# Domain whitelist (comma-separated, empty = all allowed)
+IMG_ENHANCE_URL_WHITELIST=example.com,cdn.example.com
+
+# Redirect handling
+IMG_ENHANCE_FOLLOW_REDIRECTS=true
+IMG_ENHANCE_MAX_REDIRECTS=10
+
+# Size and timeout limits
+IMG_ENHANCE_MAX_IMAGE_SIZE=10485760  # 10MB in bytes
+IMG_ENHANCE_DOWNLOAD_TIMEOUT=30      # seconds
+```
 
 ## API Endpoints
 
@@ -330,46 +405,66 @@ Rate limiting is implemented at the nginx reverse proxy level:
 - **Features**: No external dependencies
 - **Considerations**: Requires persistent storage for containers
 
-## Examples
+## Usage Examples
 
-### Basic Image Enhancement (Base64)
+### Quick Test with curl
 
+#### 1. Basic URL Enhancement
 ```bash
 curl -X POST http://localhost:8000/enhance \
   -H "Content-Type: application/json" \
   -d '{
-    "images": ["data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg=="]
+    "images": ["https://picsum.photos/200/200"],
+    "generation_options": {"format": "png"},
+    "upload_options": {"auto_upload": true, "provider": "local"}
   }'
 ```
 
-### URL Image Enhancement
-
+#### 2. Base64 Image Enhancement
 ```bash
+# First, convert your image to base64
+IMAGE_BASE64=$(base64 -i your_image.png)
+
+# Then enhance it
 curl -X POST http://localhost:8000/enhance \
   -H "Content-Type: application/json" \
-  -d '{
-    "images": ["https://picsum.photos/200/200"]
-  }'
+  -d "{
+    \"images\": [\"data:image/png;base64,$IMAGE_BASE64\"],
+    \"generation_options\": {\"format\": \"png\"},
+    \"upload_options\": {\"auto_upload\": true, \"provider\": \"local\"}
+  }"
 ```
 
-### Multiple Images (Mixed Input)
-
+#### 3. Multiple Images (Batch Processing)
 ```bash
 curl -X POST http://localhost:8000/enhance \
   -H "Content-Type: application/json" \
   -d '{
     "images": [
-      "https://picsum.photos/150/150",
-      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg=="
+      "https://picsum.photos/100/100?random=1",
+      "https://picsum.photos/100/100?random=2",
+      "https://via.placeholder.com/150x150.png"
     ],
-    "generation_options": {
-      "format": "jpeg"
-    }
+    "generation_options": {"format": "png"}
   }'
 ```
 
-### Local Storage Only
+#### 4. Mixed Input (URL + Base64)
+```bash
+curl -X POST http://localhost:8000/enhance \
+  -H "Content-Type: application/json" \
+  -d '{
+    "images": [
+      "https://picsum.photos/64/64",
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg=="
+    ],
+    "generation_options": {"format": "jpeg"}
+  }'
+```
 
+#### 5. Using Different Image Hosting Providers
+
+**Local Storage:**
 ```bash
 curl -X POST http://localhost:8000/enhance \
   -H "Content-Type: application/json" \
@@ -380,6 +475,52 @@ curl -X POST http://localhost:8000/enhance \
       "provider": "local"
     }
   }'
+```
+
+**Imgur:**
+```bash
+curl -X POST http://localhost:8000/enhance \
+  -H "Content-Type: application/json" \
+  -d '{
+    "images": ["https://example.com/image.jpg"],
+    "upload_options": {
+      "auto_upload": true,
+      "provider": "imgur",
+      "public": true
+    }
+  }'
+```
+
+**AWS S3:**
+```bash
+curl -X POST http://localhost:8000/enhance \
+  -H "Content-Type: application/json" \
+  -d '{
+    "images": ["https://example.com/image.jpg"],
+    "upload_options": {
+      "auto_upload": true,
+      "provider": "aws_s3",
+      "public": false
+    }
+  }'
+```
+
+### Recommended Test URLs
+
+These are reliable public image sources for testing:
+
+```bash
+# Lorem Picsum - High-quality random images
+https://picsum.photos/200/200
+https://picsum.photos/300/300?random=1
+
+# Via Placeholder - Simple placeholder images
+https://via.placeholder.com/150x150.png
+https://via.placeholder.com/200x200.jpg
+
+# HTTPBin - Test image endpoints
+https://httpbin.org/image/png
+https://httpbin.org/image/jpeg
 ```
 
 ### Python Client Example

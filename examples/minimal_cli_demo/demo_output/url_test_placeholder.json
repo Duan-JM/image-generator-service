@@ -1,0 +1,10 @@
+{
+    "images": ["https://via.placeholder.com/64x64.png"],
+    "generation_options": {
+        "format": "png"
+    },
+    "upload_options": {
+        "auto_upload": true,
+        "provider": "local"
+    }
+}

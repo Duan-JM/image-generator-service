@@ -1,0 +1,10 @@
+{
+    "images": ["https://httpbin.org/image/png"],
+    "generation_options": {
+        "format": "png"
+    },
+    "upload_options": {
+        "auto_upload": true,
+        "provider": "local"
+    }
+}

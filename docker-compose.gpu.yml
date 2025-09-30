@@ -1,0 +1,20 @@
+version: '3.8'
+
+services:
+  image-enhancement-service:
+    environment:
+      # Force GPU device selection
+      - IMG_ENHANCE_DEVICE=cuda
+      - CUDA_VISIBLE_DEVICES=0
+    deploy:
+      resources:
+        limits:
+          memory: 6G
+          cpus: '4'
+        reservations:
+          memory: 4G
+          cpus: '2'
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]

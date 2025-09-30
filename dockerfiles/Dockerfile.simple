@@ -1,0 +1,54 @@
+FROM python:3.9-slim
+
+# Install system dependencies
+RUN apt-get update && apt-get install -y \
+    git \
+    wget \
+    curl \
+    gosu \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install Poetry
+RUN pip install poetry
+
+# Set working directory
+WORKDIR /app
+
+# Copy Poetry files and install dependencies
+COPY pyproject.toml ./
+RUN poetry config virtualenvs.create false \
+    && poetry install --only=main --no-root
+
+# Copy application code
+COPY src/ ./src/
+COPY docker-entrypoint.sh /usr/local/bin/
+
+# Make entrypoint script executable
+RUN chmod +x /usr/local/bin/docker-entrypoint.sh
+
+# Create directories and user
+RUN mkdir -p /app/logs /app/models /app/enhanced_images /home/imggen_user/.cache/huggingface \
+    && groupadd -r imggen_user \
+    && useradd -r -g imggen_user -d /home/imggen_user imggen_user \
+    && chown -R imggen_user:imggen_user /app /home/imggen_user
+
+# Set environment variables for Hugging Face cache
+ENV HF_HOME=/app/models
+ENV TRANSFORMERS_CACHE=/app/models
+ENV HF_HUB_CACHE=/app/models
+
+# Set Python path
+ENV PYTHONPATH=/app/src:$PYTHONPATH
+
+# Expose port
+EXPOSE 8000
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=30s --start-period=120s --retries=3 \
+  CMD curl -f http://localhost:8000/health || exit 1
+
+# Use the entrypoint script
+ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
+
+# Run the application using poetry script
+CMD ["image-generator-service"]

@@ -1,16 +1,18 @@
-# Deployment Guide
+# Production Deployment Guide
 
-This guide covers various deployment options for the Image Enhancement Service, from development to production environments.
+Comprehensive guide for deploying the Image Enhancement Service to production environments, including Kubernetes, monitoring, scaling, and security best practices.
+
+> **📘 For Docker deployment**, see [DOCKER.md](DOCKER.md) for complete Docker setup, cross-platform builds, GPU support, and model caching.
 
 ## Table of Contents
 
 1. [Prerequisites](#prerequisites)
-2. [Docker Deployment](#docker-deployment)
-3. [Kubernetes Deployment](#kubernetes-deployment)
-4. [Manual Deployment](#manual-deployment)
-5. [Production Considerations](#production-considerations)
-6. [Monitoring and Logging](#monitoring-and-logging)
-7. [Scaling](#scaling)
+2. [Kubernetes Deployment](#kubernetes-deployment)
+3. [Manual Deployment](#manual-deployment)
+4. [Production Considerations](#production-considerations)
+5. [Monitoring and Logging](#monitoring-and-logging)
+6. [Scaling](#scaling)
+7. [Security](#security)
 8. [Troubleshooting](#troubleshooting)
 
 ## Prerequisites
@@ -21,35 +23,28 @@ This guide covers various deployment options for the Image Enhancement Service, 
 - CPU: 2 cores
 - RAM: 2GB
 - Storage: 5GB
-- OS: Linux, macOS, Windows (with Docker)
+- OS: Linux, macOS, Windows
 
 **Recommended for Production:**
 - CPU: 4+ cores
 - RAM: 4GB+ (8GB+ with GPU)
-- GPU: NVIDIA GPU with 4GB+ VRAM (optional but recommended for better performance)
+- GPU: NVIDIA GPU with 4GB+ VRAM (optional but strongly recommended)
 - Storage: 20GB+ SSD
-- OS: Ubuntu 20.04+ or similar Linux distribution
+- OS: Ubuntu 20.04+ or equivalent
 
-### Software Dependencies
+### Software Requirements
 
-- Docker 20.10+
-- Docker Compose 2.0+
-- Python 3.8+ (for manual deployment)
-- Poetry (for manual deployment)
-- Kubernetes 1.20+ (for K8s deployment)
+- **For Docker**: Docker 20.10+, Docker Compose 2.0+ (see [DOCKER.md](DOCKER.md))
+- **For Kubernetes**: Kubernetes 1.20+, kubectl, Helm 3.0+
+- **For Manual**: Python 3.9+, Poetry 1.2+
+## Quick Start (Docker)
 
-### GPU Support
-
-**NVIDIA GPU (CUDA):**
-```bash
-# Install NVIDIA Docker runtime
-distribution=$(. /etc/os-release;echo $ID$VERSION_ID) \
-   && curl -s -L https://nvidia.github.io/nvidia-docker/gpgkey | sudo apt-key add - \
-   && curl -s -L https://nvidia.github.io/nvidia-docker/$distribution/nvidia-docker.list | sudo tee /etc/apt/sources.list.d/nvidia-docker.list
-
-sudo apt-get update
-sudo apt-get install -y nvidia-docker2
-sudo systemctl restart docker
+For quick Docker deployment, see **[DOCKER.md](DOCKER.md)** which includes:
+- Basic deployment commands
+- GPU support setup
+- Cross-platform builds (macOS → Linux)
+- Model caching configuration
+- Troubleshooting
 ```
 
 **Verify GPU access:**
@@ -61,24 +56,38 @@ docker run --rm --gpus all nvidia/cuda:11.0-base nvidia-smi
 
 ### Quick Start
 
+The service provides multiple Dockerfile variants in the `dockerfiles/` directory for different deployment scenarios. See `dockerfiles/README.md` for detailed information.
+
 1. **Clone the repository:**
 ```bash
 git clone https://github.com/Duan-JM/image-generator-service.git
 cd image-generator-service
 ```
 
-2. **Start the service:**
+2. **Start the service (using default Dockerfile):**
 ```bash
 docker-compose up -d
 ```
 
-3. **Check status:**
+3. **Or build with specific Dockerfile variant:**
 ```bash
-docker-compose ps
-docker-compose logs image-generator-service
+# CPU-only version (no GPU dependencies)
+make build-cpu
+
+# AMD64 for cross-platform deployment 
+make build-amd64
+
+# Build all variants
+make build-all
 ```
 
-4. **Test the service:**
+4. **Check status:**
+```bash
+docker-compose ps
+docker-compose logs image-enhancement-service
+```
+
+5. **Test the service:**
 ```bash
 curl http://localhost:8000/health
 ```
