@@ -103,11 +103,18 @@ class UploadOptions(BaseModel):
         provider (ImageHostProvider): Image hosting provider to use
         public (bool): Whether the image should be publicly accessible
         album_id (str): Album ID for organizing images (provider-specific)
+        return_base64 (bool): Whether to return base64 encoded image data in response
     """
 
     model_config = ConfigDict(
         json_schema_extra={
-            "example": {"auto_upload": True, "provider": "imgur", "public": True, "album_id": None}
+            "example": {
+                "auto_upload": True,
+                "provider": "imgur",
+                "public": True,
+                "album_id": None,
+                "return_base64": False,
+            }
         }
     )
 
@@ -125,6 +132,11 @@ class UploadOptions(BaseModel):
 
     album_id: Optional[str] = Field(
         default=None, description="Album ID for organizing images (provider-specific)"
+    )
+
+    return_base64: bool = Field(
+        default=False,
+        description="Whether to return base64 encoded image data in response (avoids disk storage)",
     )
 
 
@@ -193,6 +205,7 @@ class GeneratedImage(BaseModel):
         image_id (str): Unique identifier for the image
         url (str): URL where the image can be accessed
         local_path (str): Local file path (if saved locally)
+        base64_data (str): Base64 encoded image data (if return_base64 is True)
         width (int): Image width in pixels
         height (int): Image height in pixels
         format (str): Image format
@@ -206,6 +219,7 @@ class GeneratedImage(BaseModel):
                 "image_id": "img_123456789",
                 "url": "https://i.imgur.com/abcd123.png",
                 "local_path": "./generated_images/img_123456789.png",
+                "base64_data": None,
                 "width": 512,
                 "height": 512,
                 "format": "png",
@@ -221,6 +235,10 @@ class GeneratedImage(BaseModel):
 
     local_path: Optional[str] = Field(
         default=None, description="Local file path (if saved locally)"
+    )
+
+    base64_data: Optional[str] = Field(
+        default=None, description="Base64 encoded image data (data:image/format;base64,...)"
     )
 
     width: int = Field(description="Image width in pixels")

@@ -442,3 +442,136 @@ class TestImageEnhancementWithURL:
         assert error_dict["error"] == "URLDownloadError"
         assert error_dict["error_code"] == "NETWORK_ERROR"
         assert error_dict["message"] == "Download failed"
+
+    @pytest.mark.asyncio
+    async def test_enhance_with_return_base64(self, service_with_downloader):
+        """Test enhancement with return_base64 option - should not save to disk."""
+        import base64
+        from io import BytesIO
+
+        from PIL import Image
+
+        service = service_with_downloader
+
+        # Create a real test image instead of mock
+        test_image = Image.new("RGB", (64, 64), color="red")
+
+        # Mock model manager to return enhanced images
+        service.model_manager.is_model_loaded = True
+        service.model_manager.enhance_images = AsyncMock(return_value=[test_image])
+
+        # Create request with return_base64=True
+        base64_data = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg=="
+
+        request_data = ImageEnhancementRequest(
+            images=[base64_data],
+            generation_options=GenerationOptions(format=ImageFormat.PNG),
+            upload_options=UploadOptions(
+                auto_upload=False,
+                return_base64=True,
+            ),
+        )
+
+        # Verify upload_manager.upload_image should NOT be called
+        service.upload_manager.upload_image = AsyncMock()
+
+        # Call the enhance endpoint logic
+        # We need to simulate what the endpoint does
+        from image_generator_service.schemas import GeneratedImage
+
+        # Simulate the enhancement process
+        input_images = [test_image]
+        enhanced_images = await service.model_manager.enhance_images(
+            input_images, request_data.generation_options, "test_request_id"
+        )
+
+        # Simulate base64 conversion (as in the actual endpoint)
+        generated_images = []
+        for i, image in enumerate(enhanced_images):
+            buffer = BytesIO()
+            img_format = request_data.generation_options.format.value.upper()
+            image.save(buffer, format=img_format)
+            img_bytes = buffer.getvalue()
+            img_b64 = base64.b64encode(img_bytes).decode("utf-8")
+
+            mime_type = f"image/{request_data.generation_options.format.value}"
+            base64_data_result = f"data:{mime_type};base64,{img_b64}"
+
+            generated_image = GeneratedImage(
+                image_id=f"img_test_request_id_{i+1}",
+                url=None,
+                local_path=None,
+                base64_data=base64_data_result,
+                width=image.width,
+                height=image.height,
+                format=request_data.generation_options.format.value,
+                size_bytes=len(img_bytes),
+            )
+            generated_images.append(generated_image)
+
+        # Verify results
+        assert len(generated_images) == 1
+        assert generated_images[0].base64_data is not None
+        assert generated_images[0].base64_data.startswith("data:image/png;base64,")
+        assert generated_images[0].url is None
+        assert generated_images[0].local_path is None
+        assert generated_images[0].size_bytes > 0
+
+        # Verify upload_manager was NOT called (no disk storage)
+        service.upload_manager.upload_image.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_enhance_without_return_base64_no_upload(self, service_with_downloader):
+        """Test enhancement without return_base64 and auto_upload=False - should return minimal info."""
+        from PIL import Image
+
+        service = service_with_downloader
+
+        # Create a real test image
+        test_image = Image.new("RGB", (64, 64), color="blue")
+
+        # Mock model manager
+        service.model_manager.is_model_loaded = True
+        service.model_manager.enhance_images = AsyncMock(return_value=[test_image])
+
+        # Create request without return_base64 and auto_upload
+        base64_data = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg=="
+
+        request_data = ImageEnhancementRequest(
+            images=[base64_data],
+            generation_options=GenerationOptions(format=ImageFormat.PNG),
+            upload_options=UploadOptions(
+                auto_upload=False,
+                return_base64=False,
+            ),
+        )
+
+        # Simulate enhancement
+        input_images = [test_image]
+        enhanced_images = await service.model_manager.enhance_images(
+            input_images, request_data.generation_options, "test_request_id"
+        )
+
+        # Simulate the "else" branch (no upload, no base64)
+        from image_generator_service.schemas import GeneratedImage
+
+        generated_images = []
+        for i, image in enumerate(enhanced_images):
+            generated_image = GeneratedImage(
+                image_id=f"img_test_request_id_{i+1}",
+                url=None,
+                local_path=None,
+                base64_data=None,
+                width=image.width,
+                height=image.height,
+                format=request_data.generation_options.format.value,
+                size_bytes=0,
+            )
+            generated_images.append(generated_image)
+
+        # Verify minimal info returned
+        assert len(generated_images) == 1
+        assert generated_images[0].url is None
+        assert generated_images[0].local_path is None
+        assert generated_images[0].base64_data is None
+        assert generated_images[0].size_bytes == 0

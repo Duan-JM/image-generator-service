@@ -102,6 +102,19 @@ class TestSchemas:
         assert options.provider == ImageHostProvider.IMGUR
         assert options.public is True
         assert options.album_id is None
+        assert options.return_base64 is False
+
+    def test_upload_options_return_base64(self):
+        """Test UploadOptions with return_base64 option."""
+        options = UploadOptions(return_base64=True)
+
+        assert options.return_base64 is True
+        assert options.auto_upload is True  # Default
+
+        # Test with both return_base64 and auto_upload=False
+        options_both = UploadOptions(return_base64=True, auto_upload=False)
+        assert options_both.return_base64 is True
+        assert options_both.auto_upload is False
 
     def test_image_generation_request_validation(self):
         """Test ImageGenerationRequest validation."""
@@ -139,6 +152,7 @@ class TestSchemas:
             image_id="test_123",
             url="https://example.com/image.png",
             local_path="/path/to/image.png",
+            base64_data=None,
             width=512,
             height=512,
             format="png",
@@ -148,6 +162,28 @@ class TestSchemas:
         assert image.image_id == "test_123"
         assert image.url == "https://example.com/image.png"
         assert image.local_path == "/path/to/image.png"
+        assert image.base64_data is None
+
+    def test_generated_image_with_base64(self):
+        """Test GeneratedImage creation with base64 data."""
+        base64_data = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg=="
+
+        image = GeneratedImage(
+            image_id="test_123",
+            url=None,
+            local_path=None,
+            base64_data=base64_data,
+            width=512,
+            height=512,
+            format="png",
+            size_bytes=1024,
+        )
+
+        assert image.image_id == "test_123"
+        assert image.url is None
+        assert image.local_path is None
+        assert image.base64_data == base64_data
+        assert image.base64_data.startswith("data:image/png;base64,")
         assert image.width == 512
         assert image.height == 512
         assert image.format == "png"

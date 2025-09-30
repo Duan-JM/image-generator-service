@@ -6,6 +6,7 @@
 
 - **AI Image Enhancement**: Super-resolution using SwinIR/Swin2SR models (2x, 4x upscaling)
 - **Flexible Input**: Support base64-encoded images or direct URLs
+- **Flexible Output**: Get enhanced images as base64 data (no disk storage) or upload to cloud
 - **Auto Image Hosting**: Upload enhanced images to Imgur, SM.MS, AWS S3, or local storage
 - **GPU Acceleration**: CUDA/MPS support with automatic CPU fallback
 - **Docker Ready**: Production deployment with docker-compose
@@ -38,6 +39,7 @@ poetry run image-generator-service --dev
 ## 📖 Documentation
 
 - **[API Reference](docs/API.md)** - Complete API documentation with examples
+- **[Base64 Return Feature](docs/BASE64_FEATURE.md)** - Direct base64 output without disk storage ⭐ NEW
 - **[Docker Deployment](docs/DOCKER.md)** - Docker and cross-platform deployment guide
 - **[Production Deployment](docs/DEPLOYMENT.md)** - Kubernetes, scaling, and monitoring
 
@@ -55,7 +57,7 @@ curl -X POST http://localhost:8000/enhance \
   }'
 ```
 
-### Enhance a Base64 Image
+### Enhance a Base64 Image (Return Base64 - No Disk Storage) ⭐ NEW
 
 ```bash
 curl -X POST http://localhost:8000/enhance \
@@ -63,9 +65,11 @@ curl -X POST http://localhost:8000/enhance \
   -d '{
     "images": ["data:image/png;base64,iVBORw0KGgo..."],
     "generation_options": {"format": "png"},
-    "upload_options": {"auto_upload": true, "provider": "local"}
+    "upload_options": {"auto_upload": false, "return_base64": true}
   }'
 ```
+
+> 💡 **Note**: Setting `return_base64: true` returns the enhanced image directly as base64 data without saving to disk, avoiding disk space waste.
 
 ### Check Service Health
 

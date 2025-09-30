@@ -11,6 +11,7 @@ Author: Duan-JM
 """
 
 import asyncio
+import base64
 import logging
 import os
 import sys
@@ -258,9 +259,47 @@ class ImageGeneratorService:
                         input_images, request_data.generation_options, request_id
                     )
 
-                    # Upload images if requested
+                    # Process images based on options
                     generated_images = []
-                    if (
+
+                    # If return_base64 is True, convert images to base64 and skip disk storage
+                    if request_data.upload_options.return_base64:
+                        from io import BytesIO
+
+                        for i, image in enumerate(enhanced_images):
+                            # Convert image to base64
+                            buffer = BytesIO()
+                            img_format = request_data.generation_options.format.value.upper()
+                            image.save(buffer, format=img_format)
+                            img_bytes = buffer.getvalue()
+                            img_b64 = base64.b64encode(img_bytes).decode("utf-8")
+
+                            # Create data URL
+                            mime_type = f"image/{request_data.generation_options.format.value}"
+                            base64_data = f"data:{mime_type};base64,{img_b64}"
+
+                            generated_image = GeneratedImage(
+                                image_id=f"img_{request_id}_{i+1}",
+                                url=None,
+                                local_path=None,
+                                base64_data=base64_data,
+                                width=image.width,
+                                height=image.height,
+                                format=request_data.generation_options.format.value,
+                                size_bytes=len(img_bytes),
+                            )
+                            generated_images.append(generated_image)
+
+                        self.logger.info(
+                            f"Converted {len(enhanced_images)} image(s) to base64",
+                            extra={
+                                "request_id": request_id,
+                                "total_size_bytes": sum(img.size_bytes for img in generated_images),
+                            },
+                        )
+
+                    # Upload images if requested
+                    elif (
                         request_data.upload_options.auto_upload
                         or request_data.upload_options.provider.value == "local"
                     ):
@@ -275,6 +314,7 @@ class ImageGeneratorService:
                                 image_id=f"img_{request_id}_{i+1}",
                                 url=url,
                                 local_path=local_path,
+                                base64_data=None,
                                 width=image.width,
                                 height=image.height,
                                 format=request_data.generation_options.format.value,
@@ -282,12 +322,13 @@ class ImageGeneratorService:
                             )
                             generated_images.append(generated_image)
                     else:
-                        # Return image data without uploading
+                        # Return minimal image info without uploading or base64
                         for i, image in enumerate(enhanced_images):
                             generated_image = GeneratedImage(
                                 image_id=f"img_{request_id}_{i+1}",
                                 url=None,
                                 local_path=None,
+                                base64_data=None,
                                 width=image.width,
                                 height=image.height,
                                 format=request_data.generation_options.format.value,
