@@ -7,9 +7,7 @@ This module provides a comprehensive image super-resolution model management sys
 using SwinIR and other transformer-based models. It handles model loading, image processing,
 and resource management with proper error handling and logging capabilities.
 
-Author: Your Name
-Date: 2025年9月29日
-Version: 1.0.0
+Author: Duan-JM
 """
 
 import asyncio

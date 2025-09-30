@@ -16,13 +16,13 @@ examples/minimal_cli_demo/
 ├── README.md                    # 本说明文档
 ├── env.example                  # 环境配置文件
 ├── demo.sh                     # 主演示脚本
-├── test_image_enhancement.sh   # 图像增强测试脚本
-├── create_test_image.py        # 创建测试图像的脚本
+├── url_demo.sh                 # URL图像增强演示脚本
 ├── sample_image.png            # 示例图像（64x64 像素）
 ├── sample_image_base64.txt     # Base64 编码的示例图像
 └── demo_output/                # 输出目录（运行时创建）
     ├── service.log             # 服务日志
     ├── enhancement_response.json # 增强响应结果
+    ├── url_enhancement_response.json # URL增强响应结果
     └── enhanced_images/        # 增强后的图像
 ```
 
@@ -40,7 +40,7 @@ examples/minimal_cli_demo/
 # 进入演示目录
 cd examples/minimal_cli_demo
 
-# 运行主演示脚本
+# 运行主演示脚本（包含Base64和URL测试）
 ./demo.sh
 ```
 
@@ -49,17 +49,24 @@ cd examples/minimal_cli_demo
 - 安装 Python 包
 - 启动图像增强服务
 - 执行健康检查
-- 测试基本 API 功能
+- 测试 Base64 图像增强
+- 测试 URL 图像增强
 - 提供手动测试说明
 
-### 2. 运行图像增强测试
+### 2. 运行 URL 图像增强专项演示
 
-在服务启动后，你可以运行专门的图像增强测试：
+如果你想专门测试 URL 图像功能：
 
 ```bash
-# 在另一个终端中运行（服务需要保持运行状态）
-./test_image_enhancement.sh
+# 运行 URL 专项演示（包含多种在线图像源测试）
+./url_demo.sh
 ```
+
+URL 演示脚本包含：
+- 多种在线图像源测试（Lorem Picsum、Placeholder 等）
+- 混合输入测试（URL + Base64）
+- 详细的手动测试说明
+- 错误处理演示
 
 ### 3. 手动启动服务
 
@@ -98,11 +105,50 @@ curl http://localhost:8000/models
 
 ### 图像增强
 
+#### 使用 Base64 格式
+
 ```bash
 curl -X POST http://localhost:8000/enhance \
   -H "Content-Type: application/json" \
   -d '{
     "images": ["data:image/png;base64,<base64编码的图像数据>"],
+    "generation_options": {
+      "format": "png"
+    },
+    "upload_options": {
+      "auto_upload": true,
+      "provider": "local"
+    }
+  }'
+```
+
+#### 使用图像 URL
+
+```bash
+curl -X POST http://localhost:8000/enhance \
+  -H "Content-Type: application/json" \
+  -d '{
+    "images": ["https://picsum.photos/100/100"],
+    "generation_options": {
+      "format": "png"
+    },
+    "upload_options": {
+      "auto_upload": true,
+      "provider": "local"
+    }
+  }'
+```
+
+#### 混合输入（URL + Base64）
+
+```bash
+curl -X POST http://localhost:8000/enhance \
+  -H "Content-Type: application/json" \
+  -d '{
+    "images": [
+      "https://picsum.photos/64/64",
+      "data:image/png;base64,<base64编码的图像数据>"
+    ],
     "generation_options": {
       "format": "png"
     },
@@ -132,9 +178,102 @@ curl -X POST http://localhost:8000/enhance \
 - `IMG_GEN_MAX_WIDTH/HEIGHT`: 最大图像尺寸 (512x512)
 - `IMG_GEN_LOCAL_SAVE_PATH`: 本地保存路径
 
+## URL 图像支持功能
+
+### 支持的 URL 格式
+
+服务现在支持直接使用图像 URL 作为输入：
+
+- ✅ **HTTP/HTTPS URLs**: 支持标准的 HTTP 和 HTTPS 协议
+- ✅ **图像格式**: PNG, JPEG, WebP, BMP, TIFF
+- ✅ **混合输入**: 可以同时使用 URL 和 Base64 格式
+- ✅ **自动验证**: URL 格式和图像内容验证
+- ✅ **错误处理**: 详细的错误信息和状态码
+- ✅ **超时保护**: 防止长时间等待
+- ✅ **大小限制**: 自动检查图像大小限制
+
+### URL 使用示例
+
+#### 基本 URL 使用
+
+```bash
+# 使用在线图像 URL
+curl -X POST http://localhost:8000/enhance \
+  -H "Content-Type: application/json" \
+  -d '{
+    "images": ["https://picsum.photos/200/200"],
+    "generation_options": {"format": "png"},
+    "upload_options": {"auto_upload": true, "provider": "local"}
+  }'
+```
+
+#### 多个 URL
+
+```bash
+# 批量处理多个 URL
+curl -X POST http://localhost:8000/enhance \
+  -H "Content-Type: application/json" \
+  -d '{
+    "images": [
+      "https://picsum.photos/100/100?random=1",
+      "https://picsum.photos/100/100?random=2",
+      "https://via.placeholder.com/150x150.png"
+    ],
+    "generation_options": {"format": "png"},
+    "upload_options": {"auto_upload": true, "provider": "local"}
+  }'
+```
+
+#### URL 和 Base64 混合
+
+```bash
+# 混合使用 URL 和 Base64
+curl -X POST http://localhost:8000/enhance \
+  -H "Content-Type: application/json" \
+  -d '{
+    "images": [
+      "https://picsum.photos/64/64",
+      "data:image/png;base64,'$(cat sample_image_base64.txt)'"
+    ],
+    "generation_options": {"format": "png"},
+    "upload_options": {"auto_upload": true, "provider": "local"}
+  }'
+```
+
+### 推荐的测试 URL 源
+
+1. **Lorem Picsum**: `https://picsum.photos/{width}/{height}`
+   - 提供随机高质量图像
+   - 支持各种尺寸参数
+
+2. **Via Placeholder**: `https://via.placeholder.com/{width}x{height}`
+   - 提供简单的占位符图像
+   - 可自定义颜色和文字
+
+3. **HTTPBin**: `https://httpbin.org/image/{format}`
+   - 提供测试用图像
+   - 支持多种格式
+
 ## 使用真实图像测试
 
-要使用真实图像进行测试，你需要：
+### 方法一：使用 URL（推荐）
+
+直接使用在线图像 URL，无需下载和转换：
+
+```bash
+# 直接使用在线图像
+curl -X POST http://localhost:8000/enhance \
+  -H "Content-Type: application/json" \
+  -d '{
+    "images": ["https://your-image-url.com/image.jpg"],
+    "generation_options": {"format": "png"},
+    "upload_options": {"auto_upload": true, "provider": "local"}
+  }'
+```
+
+### 方法二：使用 Base64
+
+要使用本地图像文件进行测试：
 
 1. **准备图像文件**:
    ```bash

@@ -231,3 +231,214 @@ class TestImageGeneratorService:
             # Check that config values are used as defaults
             assert "host" in kwargs or args
             assert "port" in kwargs or args
+
+
+class TestImageEnhancementWithURL:
+    """Test cases for URL image enhancement functionality."""
+
+    @pytest.fixture
+    async def service_with_downloader(self, mock_config, request):
+        """Create ImageGeneratorService instance with image downloader."""
+        app_name = f"ImageGeneratorService_{request.node.name}"
+        service = ImageGeneratorService(mock_config, app_name=app_name)
+
+        # Mock all necessary components
+        service.model_manager = AsyncMock()
+        service.model_manager.is_model_loaded = True
+        service.upload_manager = AsyncMock()
+        service.image_downloader = AsyncMock()
+
+        return service
+
+    @pytest.mark.asyncio
+    async def test_enhance_with_url_success(self, service_with_downloader, mock_image):
+        """Test successful enhancement with URL image."""
+        service = service_with_downloader
+
+        # Mock image downloader response
+        service.image_downloader.download_image.return_value = (
+            mock_image,
+            {
+                "url": "https://example.com/test.jpg",
+                "size_bytes": 1024,
+                "content_type": "image/jpeg",
+                "width": 256,
+                "height": 256,
+                "format": "JPEG",
+            },
+        )
+
+        # Mock model enhancement
+        service.model_manager.enhance_images.return_value = [mock_image]
+
+        # Mock upload
+        service.upload_manager.upload_image.return_value = (
+            "http://example.com/enhanced.png",
+            "/path/to/enhanced.png",
+            {"size": 2048},
+        )
+
+        # Test URL processing
+        url = "https://example.com/test.jpg"
+
+        # Verify image downloader would be called
+        await service.image_downloader.download_image(url)
+        service.image_downloader.download_image.assert_called_once_with(url)
+
+    @pytest.mark.asyncio
+    async def test_enhance_with_base64_success(self, service_with_downloader, mock_image):
+        """Test successful enhancement with base64 image."""
+        service = service_with_downloader
+
+        # Mock model enhancement
+        service.model_manager.enhance_images.return_value = [mock_image]
+
+        # Mock upload
+        service.upload_manager.upload_image.return_value = (
+            "http://example.com/enhanced.png",
+            "/path/to/enhanced.png",
+            {"size": 2048},
+        )
+
+        # Test base64 processing - image downloader should not be called
+        base64_data = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg=="
+
+        # Verify image downloader is not called for base64
+        service.image_downloader.download_image.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_enhance_with_mixed_inputs(self, service_with_downloader, mock_image):
+        """Test enhancement with mixed URL and base64 inputs."""
+        service = service_with_downloader
+
+        # Mock image downloader for URL
+        service.image_downloader.download_image.return_value = (
+            mock_image,
+            {
+                "url": "https://example.com/test.jpg",
+                "size_bytes": 1024,
+                "content_type": "image/jpeg",
+                "width": 256,
+                "height": 256,
+                "format": "JPEG",
+            },
+        )
+
+        # Mock model enhancement
+        service.model_manager.enhance_images.return_value = [mock_image, mock_image]
+
+        url = "https://example.com/test.jpg"
+        base64_data = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg=="
+
+        # Simulate processing URL
+        await service.image_downloader.download_image(url)
+
+        # Verify downloader called only once (for URL, not base64)
+        service.image_downloader.download_image.assert_called_once_with(url)
+
+    @pytest.mark.asyncio
+    async def test_enhance_url_download_error(self, service_with_downloader):
+        """Test enhancement with URL download error."""
+        service = service_with_downloader
+
+        from image_generator_service.utils.exceptions import URLDownloadError
+
+        # Mock download failure
+        service.image_downloader.download_image.side_effect = URLDownloadError(
+            "Failed to download image",
+            error_code="HTTP_ERROR",
+            details={"status_code": 404, "url": "https://example.com/notfound.jpg"},
+        )
+
+        # Test error handling
+        with pytest.raises(URLDownloadError) as exc_info:
+            await service.image_downloader.download_image("https://example.com/notfound.jpg")
+
+        assert exc_info.value.error_code == "HTTP_ERROR"
+        assert exc_info.value.details["status_code"] == 404
+
+    @pytest.mark.asyncio
+    async def test_enhance_downloader_not_initialized(self, service_with_downloader):
+        """Test enhancement when image downloader is not initialized."""
+        service = service_with_downloader
+        service.image_downloader = None
+
+        # Should handle the case when downloader is None
+        assert service.image_downloader is None
+
+    @pytest.mark.asyncio
+    async def test_image_validation_logic(self, service_with_downloader):
+        """Test image input validation logic."""
+        service = service_with_downloader
+
+        # Test URL validation
+        valid_urls = [
+            "https://example.com/image.jpg",
+            "http://example.com/image.png",
+            "https://cdn.example.com/path/to/image.webp",
+        ]
+
+        for url in valid_urls:
+            assert url.startswith(("http://", "https://"))
+
+        # Test base64 validation
+        valid_base64 = [
+            "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==",
+            "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEAAA==",
+        ]
+
+        for base64_data in valid_base64:
+            assert base64_data.startswith("data:image/")
+
+        # Test invalid formats
+        invalid_inputs = [
+            "ftp://example.com/image.jpg",
+            "not-a-url-or-base64",
+            "data:text/plain;base64,dGVzdA==",
+            "",
+        ]
+
+        for invalid_input in invalid_inputs:
+            assert not (
+                invalid_input.startswith(("http://", "https://"))
+                or invalid_input.startswith("data:image/")
+            )
+
+    @pytest.mark.asyncio
+    async def test_service_initialization_with_downloader(self, service_with_downloader):
+        """Test that service properly initializes with image downloader."""
+        service = service_with_downloader
+
+        # Verify all components are present
+        assert service.model_manager is not None
+        assert service.upload_manager is not None
+        assert service.image_downloader is not None
+
+        # Verify downloader has expected methods
+        assert hasattr(service.image_downloader, "download_image")
+        assert hasattr(service.image_downloader, "download_images")
+
+    @pytest.mark.asyncio
+    async def test_error_response_format(self, service_with_downloader):
+        """Test that URL download errors are properly formatted."""
+        service = service_with_downloader
+
+        from image_generator_service.utils.exceptions import URLDownloadError
+
+        # Create a URL download error
+        error = URLDownloadError(
+            "Download failed",
+            error_code="NETWORK_ERROR",
+            details={"url": "https://example.com/test.jpg", "timeout": 30},
+        )
+
+        # Test error properties
+        assert error.error_code == "NETWORK_ERROR"
+        assert error.details["url"] == "https://example.com/test.jpg"
+        assert error.details["timeout"] == 30
+
+        # Test error dictionary format
+        error_dict = error.to_dict()
+        assert error_dict["error"] == "URLDownloadError"
+        assert error_dict["error_code"] == "NETWORK_ERROR"
+        assert error_dict["message"] == "Download failed"

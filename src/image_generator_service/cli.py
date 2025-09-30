@@ -6,9 +6,7 @@ CLI Module for Image Generator Service
 This module provides command line interface for the Image Generator Service,
 replacing the old main.py approach with a cleaner, more maintainable CLI structure.
 
-Author: Your Name
-Date: 2025年9月29日
-Version: 1.0.0
+Author: Duan-JM
 """
 
 import argparse

@@ -1,6 +1,10 @@
-# Image Generator Service API Documentation
+# Image Enhancement Service API Documentation
 
-This document provides detailed information about the Image Generator Service REST API.
+This document provides detailed information about the Image Enhancement Service REST API.
+
+## Overview
+
+The Image Enhancement Service provides AI-powered image super-resolution capabilities using SwinIR/Swin2SR models. The service can enhance images provided as base64 data or downloaded from URLs, automatically upscaling them with improved quality.
 
 ## Base URL
 
@@ -22,6 +26,22 @@ The service includes built-in rate limiting (configurable via Nginx reverse prox
 - Default: 10 requests per minute per IP
 - Burst: 5 additional requests
 
+## Image Input Support
+
+The service supports multiple image input formats:
+- **Base64 encoded images**: `data:image/{format};base64,{data}`
+- **HTTP/HTTPS URLs**: Direct links to image files
+- **Mixed input**: Combination of base64 and URLs in a single request
+
+### Supported Image Formats
+- PNG, JPEG, WebP, BMP, TIFF
+
+### URL Requirements
+- Must use HTTP or HTTPS protocol
+- Image must be accessible without authentication
+- Automatic redirect handling (up to 10 redirects)
+- File size limits apply (configurable, default 10MB)
+
 ## API Endpoints
 
 ### 1. Service Information
@@ -33,11 +53,16 @@ Returns basic service information.
 **Response:**
 ```json
 {
-  "service": "Image Generator Service",
+**Response:**
+```json
+{
+  "service": "Image Enhancement Service",
   "version": "1.0.0",
   "status": "running",
   "docs": "/docs",
   "health": "/health"
+}
+```
 }
 ```
 
@@ -54,14 +79,14 @@ Returns detailed service health information.
   "version": "1.0.0",
   "uptime_seconds": 3600.0,
   "model_loaded": true,
-  "model_name": "runwayml/stable-diffusion-v1-5",
+  "model_name": "caidas/swin2SR-lightweight-x2-64",
   "device": "cuda",
   "memory_usage": {
-    "gpu_memory_allocated": 2048.5,
-    "gpu_memory_cached": 2304.0,
-    "cpu_memory_percent": 45.2
+    "gpu_memory_allocated": 1024.5,
+    "gpu_memory_cached": 1280.0,
+    "cpu_memory_percent": 35.2
   },
-  "timestamp": "2025-09-29T12:00:00Z"
+  "timestamp": "2025-09-30T12:00:00Z"
 }
 ```
 
@@ -69,31 +94,26 @@ Returns detailed service health information.
 - `200 OK`: Service is healthy
 - `503 Service Unavailable`: Service is starting or unhealthy
 
-### 3. Generate Images
+### 3. Enhance Images
 
-#### POST /generate
+#### POST /enhance
 
-Generates images from a text prompt.
+Enhances images using AI super-resolution models.
 
 **Request Body:**
 ```json
 {
-  "prompt": "A beautiful sunset over a mountain landscape, digital art",
+  "images": [
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==",
+    "https://example.com/image.jpg"
+  ],
   "generation_options": {
-    "width": 512,
-    "height": 512,
-    "num_inference_steps": 20,
-    "guidance_scale": 7.5,
-    "num_images": 1,
-    "seed": 42,
-    "negative_prompt": "blurry, low quality, distorted",
     "format": "png"
   },
   "upload_options": {
     "auto_upload": true,
     "provider": "imgur",
-    "public": true,
-    "album_id": null
+    "public": true
   }
 }
 ```
@@ -102,37 +122,36 @@ Generates images from a text prompt.
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `prompt` | string | Yes | Text description of the image to generate (1-500 characters) |
-| `generation_options` | object | No | Image generation settings |
+| `images` | array | Yes | Array of images to enhance (base64 data URLs or HTTP/HTTPS URLs) |
+| `generation_options` | object | No | Image processing settings |
 | `upload_options` | object | No | Image upload settings |
+
+**Image Input Formats:**
+
+| Format | Example | Description |
+|--------|---------|-------------|
+| Base64 | `data:image/png;base64,{data}` | Base64 encoded image with MIME type |
+| HTTP URL | `https://example.com/image.jpg` | Direct link to image file |
+| HTTPS URL | `https://example.com/image.png` | Secure direct link to image file |
 
 **Generation Options:**
 
-| Parameter | Type | Default | Range | Description |
-|-----------|------|---------|-------|-------------|
-| `width` | integer | 512 | 128-1024 | Image width (must be multiple of 8) |
-| `height` | integer | 512 | 128-1024 | Image height (must be multiple of 8) |
-| `num_inference_steps` | integer | 20 | 1-50 | Number of denoising steps |
-| `guidance_scale` | float | 7.5 | 1.0-20.0 | Classifier-free guidance scale |
-| `num_images` | integer | 1 | 1-4 | Number of images to generate |
-| `seed` | integer | null | - | Random seed for reproducible results |
-| `negative_prompt` | string | null | 0-500 chars | What to avoid in the image |
-| `format` | string | "png" | png/jpeg/webp | Output image format |
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `format` | string | "png" | Output image format (png/jpeg/webp) |
 
 **Upload Options:**
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `auto_upload` | boolean | true | Whether to upload images automatically |
+| `auto_upload` | boolean | true | Whether to upload enhanced images automatically |
 | `provider` | string | "imgur" | Image hosting provider (imgur/sm.ms/aws_s3/local) |
 | `public` | boolean | true | Whether images should be publicly accessible |
-| `album_id` | string | null | Album ID for organizing images (provider-specific) |
 
 **Success Response (200 OK):**
 ```json
 {
   "request_id": "req_123456789",
-  "prompt": "A beautiful sunset over a mountain landscape, digital art",
   "images": [
     {
       "image_id": "img_123456789_1",
@@ -142,13 +161,13 @@ Generates images from a text prompt.
       "height": 512,
       "format": "png",
       "size_bytes": 245760,
-      "created_at": "2025-09-29T12:00:00Z"
+      "created_at": "2025-09-30T12:00:00Z"
     }
   ],
-  "generation_time_seconds": 12.5,
-  "model_used": "runwayml/stable-diffusion-v1-5",
+  "generation_time_seconds": 8.5,
+  "model_used": "caidas/swin2SR-lightweight-x2-64",
   "success": true,
-  "message": "Successfully generated 1 image(s)"
+  "message": "Successfully enhanced 1 image(s)"
 }
 ```
 
@@ -156,38 +175,54 @@ Generates images from a text prompt.
 ```json
 {
   "error": "ValidationError",
-  "message": "Invalid prompt: prompt cannot be empty",
+  "message": "Invalid image data: Image 1 must be either a base64 data URL or HTTP/HTTPS URL",
   "details": {
-    "field": "prompt",
-    "provided_value": ""
+    "field": "images",
+    "image_index": 0,
+    "provided_value": "invalid_data"
   },
   "request_id": "req_123456789",
-  "timestamp": "2025-09-29T12:00:00Z"
+  "timestamp": "2025-09-30T12:00:00Z"
+}
+```
+
+**Error Response (URL Download Failed):**
+```json
+{
+  "error": "URLDownloadError",
+  "message": "Failed to download image from URL",
+  "details": {
+    "url": "https://example.com/nonexistent.jpg",
+    "status_code": 404,
+    "error_code": "HTTP_ERROR"
+  },
+  "request_id": "req_123456789",
+  "timestamp": "2025-09-30T12:00:00Z"
 }
 ```
 
 **Status Codes:**
-- `200 OK`: Images generated successfully
-- `400 Bad Request`: Invalid request parameters
+- `200 OK`: Images enhanced successfully
+- `400 Bad Request`: Invalid request parameters or image data
 - `429 Too Many Requests`: Rate limit exceeded
-- `500 Internal Server Error`: Generation failed
+- `500 Internal Server Error`: Enhancement failed
 - `503 Service Unavailable`: Model not loaded
 
 ### 4. List Available Models
 
 #### GET /models
 
-Returns a list of available Stable Diffusion models.
+Returns a list of available super-resolution models.
 
 **Response:**
 ```json
 {
   "models": [
-    "runwayml/stable-diffusion-v1-5",
-    "stabilityai/stable-diffusion-2-1",
-    "runwayml/stable-diffusion-v1-4"
+    "caidas/swin2SR-lightweight-x2-64",
+    "caidas/swin2SR-realworld-sr-x4-64-bsrgan-psnr",
+    "caidas/swin2SR-classical-sr-x2-64"
   ],
-  "current_model": "runwayml/stable-diffusion-v1-5",
+  "current_model": "caidas/swin2SR-lightweight-x2-64",
   "total_count": 3
 }
 ```
@@ -203,18 +238,18 @@ Returns service usage statistics and performance metrics.
 {
   "uptime_seconds": 7200.0,
   "request_count": 150,
-  "generation_count": 200,
+  "enhancement_count": 200,
   "memory_usage": {
-    "gpu_memory_allocated": 2048.5,
-    "gpu_memory_cached": 2304.0,
-    "cpu_memory_percent": 45.2,
-    "cpu_memory_mb": 1024.5
+    "gpu_memory_allocated": 1024.5,
+    "gpu_memory_cached": 1280.0,
+    "cpu_memory_percent": 35.2,
+    "cpu_memory_mb": 512.5
   },
   "model_info": {
-    "model_name": "runwayml/stable-diffusion-v1-5",
+    "model_name": "caidas/swin2SR-lightweight-x2-64",
     "is_loaded": true,
     "device": "cuda",
-    "generation_count": 200,
+    "enhancement_count": 200,
     "load_time": 1698765432.123
   },
   "available_providers": ["imgur", "sm.ms", "local"]
@@ -241,10 +276,11 @@ All API endpoints return consistent error responses:
 
 | Error Type | Description | Status Code |
 |------------|-------------|-------------|
-| `ValidationError` | Invalid request parameters | 400 |
+| `ValidationError` | Invalid request parameters or image data | 400 |
+| `URLDownloadError` | Failed to download image from URL | 400 |
 | `ModelNotLoadedError` | AI model is not available | 503 |
 | `SafetyError` | Content flagged by safety checker | 400 |
-| `ImageGenerationError` | Image generation failed | 500 |
+| `ImageGenerationError` | Image enhancement failed | 500 |
 | `ImageUploadError` | Image upload failed | 500 |
 | `ConfigurationError` | Service misconfiguration | 500 |
 | `ResourceError` | Insufficient system resources | 500 |
@@ -255,11 +291,13 @@ All API endpoints return consistent error responses:
 
 The service includes built-in content safety features:
 
-1. **Prompt Filtering**: Basic keyword filtering for inappropriate content
-2. **NSFW Safety Checker**: Uses the built-in Stable Diffusion safety checker
-3. **Configurable**: Safety checking can be disabled via configuration
+1. **URL Validation**: Strict validation of image URLs to prevent security issues
+2. **File Type Checking**: Only allows supported image formats
+3. **Size Limits**: Configurable limits on download size and image dimensions
+4. **Timeout Protection**: Prevents hanging on slow or unresponsive URLs
+5. **Redirect Limits**: Maximum number of redirects to prevent infinite loops
 
-Prompts containing forbidden words will be rejected with a `SafetyError`.
+URLs that fail validation or point to inappropriate content will be rejected with appropriate error messages.
 
 ## Rate Limiting
 
@@ -267,7 +305,7 @@ Rate limiting is implemented at the nginx reverse proxy level:
 
 - **Default limit**: 10 requests per minute per IP address
 - **Burst allowance**: 5 additional requests
-- **Applies to**: `/generate` endpoint primarily
+- **Applies to**: `/enhance` endpoint primarily
 - **Excluded endpoints**: `/health`, `/stats` (no rate limiting)
 
 ## Image Hosting Providers
@@ -294,43 +332,38 @@ Rate limiting is implemented at the nginx reverse proxy level:
 
 ## Examples
 
-### Basic Image Generation
+### Basic Image Enhancement (Base64)
 
 ```bash
-curl -X POST http://localhost:8000/generate \
+curl -X POST http://localhost:8000/enhance \
   -H "Content-Type: application/json" \
   -d '{
-    "prompt": "A serene lake at sunset"
+    "images": ["data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg=="]
   }'
 ```
 
-### High-Quality Generation
+### URL Image Enhancement
 
 ```bash
-curl -X POST http://localhost:8000/generate \
+curl -X POST http://localhost:8000/enhance \
   -H "Content-Type: application/json" \
   -d '{
-    "prompt": "A majestic dragon flying over a medieval castle, fantasy art",
-    "generation_options": {
-      "width": 768,
-      "height": 768,
-      "num_inference_steps": 30,
-      "guidance_scale": 8.0,
-      "negative_prompt": "blurry, low quality, watermark"
-    }
+    "images": ["https://picsum.photos/200/200"]
   }'
 ```
 
-### Multiple Images with Seed
+### Multiple Images (Mixed Input)
 
 ```bash
-curl -X POST http://localhost:8000/generate \
+curl -X POST http://localhost:8000/enhance \
   -H "Content-Type: application/json" \
   -d '{
-    "prompt": "A cute robot in a garden",
+    "images": [
+      "https://picsum.photos/150/150",
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg=="
+    ],
     "generation_options": {
-      "num_images": 3,
-      "seed": 12345
+      "format": "jpeg"
     }
   }'
 ```
@@ -338,10 +371,10 @@ curl -X POST http://localhost:8000/generate \
 ### Local Storage Only
 
 ```bash
-curl -X POST http://localhost:8000/generate \
+curl -X POST http://localhost:8000/enhance \
   -H "Content-Type: application/json" \
   -d '{
-    "prompt": "A beautiful landscape",
+    "images": ["https://example.com/image.jpg"],
     "upload_options": {
       "auto_upload": true,
       "provider": "local"
@@ -353,69 +386,121 @@ curl -X POST http://localhost:8000/generate \
 
 ```python
 import requests
-import json
+import base64
+from io import BytesIO
 
-def generate_image(prompt, **options):
-    """Generate an image using the Image Generator Service."""
-    url = "http://localhost:8000/generate"
+def enhance_image_from_url(url, **options):
+    """Enhance an image from URL using the Image Enhancement Service."""
+    api_url = "http://localhost:8000/enhance"
     
     payload = {
-        "prompt": prompt,
+        "images": [url],
         "generation_options": options.get("generation_options", {}),
         "upload_options": options.get("upload_options", {})
     }
     
-    response = requests.post(url, json=payload)
+    response = requests.post(api_url, json=payload)
     response.raise_for_status()
     
     return response.json()
 
-# Generate image
-result = generate_image(
-    "A beautiful sunset over mountains",
-    generation_options={
-        "width": 512,
-        "height": 512,
-        "num_inference_steps": 25
+def enhance_image_from_file(file_path, **options):
+    """Enhance an image from local file."""
+    # Read and encode image
+    with open(file_path, 'rb') as f:
+        img_data = base64.b64encode(f.read()).decode('utf-8')
+    
+    # Determine MIME type based on file extension
+    if file_path.lower().endswith(('.png',)):
+        mime_type = 'image/png'
+    elif file_path.lower().endswith(('.jpg', '.jpeg')):
+        mime_type = 'image/jpeg'
+    else:
+        mime_type = 'image/png'  # default
+    
+    data_url = f"data:{mime_type};base64,{img_data}"
+    
+    payload = {
+        "images": [data_url],
+        "generation_options": options.get("generation_options", {}),
+        "upload_options": options.get("upload_options", {})
     }
-)
+    
+    response = requests.post("http://localhost:8000/enhance", json=payload)
+    response.raise_for_status()
+    
+    return response.json()
 
-print(f"Generated {len(result['images'])} image(s)")
+# Usage examples
+# Enhance from URL
+result = enhance_image_from_url("https://picsum.photos/300/300")
+print(f"Enhanced {len(result['images'])} image(s)")
 for image in result['images']:
-    print(f"Image URL: {image['url']}")
+    print(f"Enhanced image URL: {image['url']}")
+
+# Enhance from local file
+result = enhance_image_from_file("./my_image.jpg", 
+    generation_options={"format": "png"},
+    upload_options={"provider": "local"}
+)
 ```
 
 ### JavaScript/Node.js Example
 
 ```javascript
 const axios = require('axios');
+const fs = require('fs');
 
-async function generateImage(prompt, options = {}) {
+async function enhanceImageFromUrl(imageUrl, options = {}) {
   try {
-    const response = await axios.post('http://localhost:8000/generate', {
-      prompt,
+    const response = await axios.post('http://localhost:8000/enhance', {
+      images: [imageUrl],
       generation_options: options.generationOptions || {},
       upload_options: options.uploadOptions || {}
     });
     
     return response.data;
   } catch (error) {
-    console.error('Generation failed:', error.response?.data || error.message);
+    console.error('Enhancement failed:', error.response?.data || error.message);
+    throw error;
+  }
+}
+
+async function enhanceImageFromFile(filePath, options = {}) {
+  try {
+    // Read and encode file
+    const fileBuffer = fs.readFileSync(filePath);
+    const base64Data = fileBuffer.toString('base64');
+    
+    // Determine MIME type
+    const ext = filePath.toLowerCase().split('.').pop();
+    const mimeType = ext === 'png' ? 'image/png' : 
+                     ext === 'jpg' || ext === 'jpeg' ? 'image/jpeg' : 
+                     'image/png';
+    
+    const dataUrl = `data:${mimeType};base64,${base64Data}`;
+    
+    const response = await axios.post('http://localhost:8000/enhance', {
+      images: [dataUrl],
+      generation_options: options.generationOptions || {},
+      upload_options: options.uploadOptions || {}
+    });
+    
+    return response.data;
+  } catch (error) {
+    console.error('Enhancement failed:', error.response?.data || error.message);
     throw error;
   }
 }
 
 // Usage
-generateImage('A cyberpunk cityscape at night', {
-  generationOptions: {
-    width: 768,
-    height: 512,
-    guidance_scale: 8.5
-  }
+enhanceImageFromUrl('https://picsum.photos/400/400', {
+  generationOptions: { format: 'png' },
+  uploadOptions: { provider: 'imgur' }
 }).then(result => {
-  console.log(`Generated ${result.images.length} image(s)`);
+  console.log(`Enhanced ${result.images.length} image(s)`);
   result.images.forEach(image => {
-    console.log(`Image URL: ${image.url}`);
+    console.log(`Enhanced image URL: ${image.url}`);
   });
 });
 ```
@@ -425,14 +510,14 @@ generateImage('A cyberpunk cityscape at night', {
 Planned webhook support for asynchronous processing:
 
 - Webhook URL configuration
-- Event types: generation_complete, generation_failed
+- Event types: enhancement_complete, enhancement_failed
 - Retry logic and authentication
 
 ## API Versioning
 
 Currently using implicit v1. Future versions will include:
 
-- URL versioning: `/v1/generate`, `/v2/generate`
+- URL versioning: `/v1/enhance`, `/v2/enhance`
 - Header versioning: `API-Version: v1`
 - Backwards compatibility guarantees
 

@@ -6,9 +6,7 @@ Image Hosting Upload Manager
 This module provides image upload functionality to various hosting services,
 including Imgur, SM.MS, AWS S3, and local storage.
 
-Author: Your Name
-Date: 2025年9月29日
-Version: 1.0.0
+Author: Duan-JM
 """
 
 import asyncio

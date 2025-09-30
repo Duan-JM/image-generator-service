@@ -6,9 +6,7 @@ API Schemas for Image Generator Service (Pydantic v2 compatible)
 This module defines Pydantic models for request/response validation and serialization.
 It provides type safety and automatic documentation for the API endpoints.
 
-Author: Your Name
-Date: 2025年9月29日
-Version: 1.0.0
+Author: Duan-JM
 """
 
 from datetime import datetime
@@ -390,8 +388,10 @@ class ImageEnhancementRequest(BaseModel):
     """
     Request model for image super-resolution enhancement.
 
+    Supports both base64 encoded images and HTTP/HTTPS URLs.
+
     Attributes:
-        images (List[str]): Base64 encoded images to enhance
+        images (List[str]): Base64 encoded images or HTTP/HTTPS URLs to enhance
         generation_options (GenerationOptions): Processing options (reused for consistency)
         upload_options (UploadOptions): Image upload options
     """
@@ -400,7 +400,8 @@ class ImageEnhancementRequest(BaseModel):
         json_schema_extra={
             "example": {
                 "images": [
-                    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg=="
+                    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==",
+                    "https://example.com/image.jpg",
                 ],
                 "generation_options": {"format": "png"},
                 "upload_options": {"auto_upload": True, "provider": "imgur", "public": True},
@@ -409,7 +410,7 @@ class ImageEnhancementRequest(BaseModel):
     )
 
     images: List[str] = Field(
-        description="Base64 encoded images to enhance (data:image/format;base64,... format)",
+        description="Base64 encoded images (data:image/format;base64,...) or HTTP/HTTPS URLs to enhance",
         min_length=1,
         max_length=100,
     )
@@ -425,27 +426,44 @@ class ImageEnhancementRequest(BaseModel):
     @field_validator("images")
     @classmethod
     def validate_images(cls, v: List[str]) -> List[str]:
-        """Validate base64 image data."""
+        """Validate image data (base64 or URLs)."""
         if not v:
             raise ValueError("At least one image must be provided")
 
         for i, img_data in enumerate(v):
-            if not img_data.startswith("data:image/"):
-                raise ValueError(f"Image {i+1} must be in data:image/format;base64,... format")
+            # Check if it's a URL
+            if img_data.startswith(("http://", "https://")):
+                # Basic URL validation
+                from urllib.parse import urlparse
 
-            # Basic validation of base64 format
-            try:
-                import base64
+                try:
+                    parsed = urlparse(img_data)
+                    if not parsed.netloc:
+                        raise ValueError(f"Image {i+1}: Invalid URL format")
+                except Exception as e:
+                    raise ValueError(f"Image {i+1}: Invalid URL - {str(e)}")
 
-                # Extract base64 data after the comma
-                if "," not in img_data:
-                    raise ValueError(f"Image {i+1} missing base64 data")
+            # Check if it's base64 data
+            elif img_data.startswith("data:image/"):
+                # Basic validation of base64 format
+                try:
+                    import base64
 
-                header, data = img_data.split(",", 1)
-                base64.b64decode(data, validate=True)
+                    # Extract base64 data after the comma
+                    if "," not in img_data:
+                        raise ValueError(f"Image {i+1} missing base64 data")
 
-            except Exception as e:
-                raise ValueError(f"Image {i+1} has invalid base64 data: {str(e)}")
+                    header, data = img_data.split(",", 1)
+                    base64.b64decode(data, validate=True)
+
+                except Exception as e:
+                    raise ValueError(f"Image {i+1} has invalid base64 data: {str(e)}")
+
+            else:
+                raise ValueError(
+                    f"Image {i+1} must be either a base64 data URL "
+                    f"(data:image/format;base64,...) or HTTP/HTTPS URL"
+                )
 
         return v
 

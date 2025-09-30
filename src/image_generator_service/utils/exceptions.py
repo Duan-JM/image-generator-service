@@ -6,9 +6,7 @@ Custom Exceptions for Image Generator Service
 This module defines custom exception classes for the image generator service,
 providing specific error types for better error handling and debugging.
 
-Author: Your Name
-Date: 2025年9月29日
-Version: 1.0.0
+Author: Duan-JM
 """
 
 from typing import Any, Dict, Optional
@@ -31,7 +29,7 @@ class ImageGeneratorServiceError(Exception):
         self,
         message: str,
         error_code: str = "GENERAL_ERROR",
-        details: Optional[Dict[str, Any]] = None
+        details: Optional[Dict[str, Any]] = None,
     ):
         """
         Initialize the exception.
@@ -91,6 +89,7 @@ class ModelError(ImageGeneratorServiceError):
     """
     Base class for model-related errors.
     """
+
     pass
 
 
@@ -108,7 +107,7 @@ class ModelNotLoadedError(ModelError):
         """
         message = "Model is not loaded"
         details = {}
-        
+
         if model_name:
             message = f"Model '{model_name}' is not loaded"
             details["model_name"] = model_name
@@ -131,7 +130,7 @@ class ModelLoadError(ModelError):
         """
         message = f"Failed to load model '{model_name}'"
         details = {"model_name": model_name}
-        
+
         if reason:
             message += f": {reason}"
             details["reason"] = reason
@@ -154,7 +153,7 @@ class ImageGenerationError(ImageGeneratorServiceError):
             step (Optional[int]): Generation step where error occurred
         """
         details = {}
-        
+
         if prompt:
             details["prompt"] = prompt
         if step is not None:
@@ -169,11 +168,11 @@ class ImageUploadError(ImageGeneratorServiceError):
     """
 
     def __init__(
-        self, 
-        message: str, 
-        provider: Optional[str] = None, 
+        self,
+        message: str,
+        provider: Optional[str] = None,
         status_code: Optional[int] = None,
-        response_data: Optional[Dict[str, Any]] = None
+        response_data: Optional[Dict[str, Any]] = None,
     ):
         """
         Initialize image upload error.
@@ -185,7 +184,7 @@ class ImageUploadError(ImageGeneratorServiceError):
             response_data (Optional[Dict[str, Any]]): Response data from provider
         """
         details = {}
-        
+
         if provider:
             details["provider"] = provider
         if status_code is not None:
@@ -211,7 +210,7 @@ class ConfigurationError(ImageGeneratorServiceError):
             config_value (Any): Invalid configuration value
         """
         details = {}
-        
+
         if config_key:
             details["config_key"] = config_key
         if config_value is not None:
@@ -226,11 +225,11 @@ class ResourceError(ImageGeneratorServiceError):
     """
 
     def __init__(
-        self, 
-        message: str, 
-        resource_type: Optional[str] = None, 
+        self,
+        message: str,
+        resource_type: Optional[str] = None,
         available: Optional[float] = None,
-        required: Optional[float] = None
+        required: Optional[float] = None,
     ):
         """
         Initialize resource error.
@@ -242,7 +241,7 @@ class ResourceError(ImageGeneratorServiceError):
             required (Optional[float]): Required resource amount
         """
         details = {}
-        
+
         if resource_type:
             details["resource_type"] = resource_type
         if available is not None:
@@ -258,7 +257,9 @@ class SafetyError(ImageGeneratorServiceError):
     Raised when content safety checks fail.
     """
 
-    def __init__(self, message: str, prompt: Optional[str] = None, safety_score: Optional[float] = None):
+    def __init__(
+        self, message: str, prompt: Optional[str] = None, safety_score: Optional[float] = None
+    ):
         """
         Initialize safety error.
 
@@ -268,7 +269,7 @@ class SafetyError(ImageGeneratorServiceError):
             safety_score (Optional[float]): Safety score (if applicable)
         """
         details = {}
-        
+
         if prompt:
             details["prompt"] = prompt
         if safety_score is not None:
@@ -283,11 +284,11 @@ class RateLimitError(ImageGeneratorServiceError):
     """
 
     def __init__(
-        self, 
-        message: str, 
-        limit: Optional[int] = None, 
+        self,
+        message: str,
+        limit: Optional[int] = None,
         window_seconds: Optional[int] = None,
-        retry_after: Optional[int] = None
+        retry_after: Optional[int] = None,
     ):
         """
         Initialize rate limit error.
@@ -299,7 +300,7 @@ class RateLimitError(ImageGeneratorServiceError):
             retry_after (Optional[int]): Seconds until retry is allowed
         """
         details = {}
-        
+
         if limit is not None:
             details["limit"] = limit
         if window_seconds is not None:
@@ -308,3 +309,28 @@ class RateLimitError(ImageGeneratorServiceError):
             details["retry_after"] = retry_after
 
         super().__init__(message, "RATE_LIMIT_ERROR", details)
+
+
+class URLDownloadError(ImageGeneratorServiceError):
+    """
+    Exception raised when URL image download fails.
+
+    This exception is raised when there are issues downloading images from URLs,
+    including network errors, invalid responses, or file processing errors.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        error_code: str = "URL_DOWNLOAD_ERROR",
+        details: Optional[Dict[str, Any]] = None,
+    ):
+        """
+        Initialize URL download error.
+
+        Args:
+            message (str): Error message
+            error_code (str): Specific error code
+            details (Optional[Dict[str, Any]]): Additional error details
+        """
+        super().__init__(message, error_code, details)

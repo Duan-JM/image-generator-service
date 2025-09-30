@@ -6,19 +6,17 @@ Logging Configuration for Image Generator Service
 This module provides logging setup and utilities for the image generator service,
 including structured logging, request tracing, and performance monitoring.
 
-Author: Your Name
-Date: 2025年9月29日
-Version: 1.0.0
+Author: Duan-JM
 """
 
+import json
 import logging
 import logging.handlers
 import sys
 import time
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, Optional, Union
-from datetime import datetime
-import json
 
 
 class JSONFormatter(logging.Formatter):
@@ -53,10 +51,27 @@ class JSONFormatter(logging.Formatter):
         # Add extra fields
         for key, value in record.__dict__.items():
             if key not in [
-                "name", "msg", "args", "levelname", "levelno", "pathname", "filename",
-                "module", "exc_info", "exc_text", "stack_info", "lineno", "funcName",
-                "created", "msecs", "relativeCreated", "thread", "threadName",
-                "processName", "process", "getMessage"
+                "name",
+                "msg",
+                "args",
+                "levelname",
+                "levelno",
+                "pathname",
+                "filename",
+                "module",
+                "exc_info",
+                "exc_text",
+                "stack_info",
+                "lineno",
+                "funcName",
+                "created",
+                "msecs",
+                "relativeCreated",
+                "thread",
+                "threadName",
+                "processName",
+                "process",
+                "getMessage",
             ]:
                 try:
                     json.dumps(value)  # Test if value is JSON serializable
@@ -98,17 +113,11 @@ class RequestLogger:
                 "method": method,
                 "path": path,
                 "event": "request_start",
-                **kwargs
-            }
+                **kwargs,
+            },
         )
 
-    def log_request_end(
-        self, 
-        request_id: str, 
-        status_code: int, 
-        duration_ms: float,
-        **kwargs
-    ):
+    def log_request_end(self, request_id: str, status_code: int, duration_ms: float, **kwargs):
         """
         Log the end of a request.
 
@@ -127,8 +136,8 @@ class RequestLogger:
                 "status_code": status_code,
                 "duration_ms": duration_ms,
                 "event": "request_end",
-                **kwargs
-            }
+                **kwargs,
+            },
         )
 
     def log_generation_start(self, request_id: str, prompt: str, **kwargs):
@@ -146,17 +155,12 @@ class RequestLogger:
                 "request_id": request_id,
                 "prompt": prompt[:100] + "..." if len(prompt) > 100 else prompt,
                 "event": "generation_start",
-                **kwargs
-            }
+                **kwargs,
+            },
         )
 
     def log_generation_end(
-        self, 
-        request_id: str, 
-        success: bool, 
-        duration_ms: float,
-        num_images: int = 0,
-        **kwargs
+        self, request_id: str, success: bool, duration_ms: float, num_images: int = 0, **kwargs
     ):
         """
         Log the end of image generation.
@@ -178,8 +182,8 @@ class RequestLogger:
                 "duration_ms": duration_ms,
                 "num_images": num_images,
                 "event": "generation_end",
-                **kwargs
-            }
+                **kwargs,
+            },
         )
 
     def log_upload_start(self, request_id: str, provider: str, **kwargs):
@@ -197,17 +201,17 @@ class RequestLogger:
                 "request_id": request_id,
                 "provider": provider,
                 "event": "upload_start",
-                **kwargs
-            }
+                **kwargs,
+            },
         )
 
     def log_upload_end(
-        self, 
-        request_id: str, 
-        success: bool, 
+        self,
+        request_id: str,
+        success: bool,
         duration_ms: float,
         url: Optional[str] = None,
-        **kwargs
+        **kwargs,
     ):
         """
         Log the end of image upload.
@@ -229,8 +233,8 @@ class RequestLogger:
                 "duration_ms": duration_ms,
                 "url": url,
                 "event": "upload_end",
-                **kwargs
-            }
+                **kwargs,
+            },
         )
 
 
@@ -240,7 +244,7 @@ def setup_logger(
     log_file: Optional[str] = None,
     json_format: bool = False,
     max_bytes: int = 10 * 1024 * 1024,  # 10MB
-    backup_count: int = 5
+    backup_count: int = 5,
 ) -> logging.Logger:
     """
     Set up a logger with appropriate handlers and formatting.
@@ -269,7 +273,7 @@ def setup_logger(
     else:
         formatter = logging.Formatter(
             "%(asctime)s [%(levelname)s] %(name)s:%(lineno)d: %(message)s",
-            datefmt="%Y-%m-%d %H:%M:%S"
+            datefmt="%Y-%m-%d %H:%M:%S",
         )
 
     # Console handler
@@ -282,11 +286,9 @@ def setup_logger(
     if log_file:
         # Create log directory if it doesn't exist
         Path(log_file).parent.mkdir(parents=True, exist_ok=True)
-        
+
         file_handler = logging.handlers.RotatingFileHandler(
-            log_file,
-            maxBytes=max_bytes,
-            backupCount=backup_count
+            log_file, maxBytes=max_bytes, backupCount=backup_count
         )
         file_handler.setLevel(getattr(logging, level.upper()))
         file_handler.setFormatter(formatter)
@@ -307,41 +309,41 @@ def setup_service_logging(config) -> Dict[str, logging.Logger]:
     """
     # Create logs directory
     Path("./logs").mkdir(exist_ok=True)
-    
+
     loggers = {}
-    
+
     # Main service logger
     loggers["main"] = setup_logger(
         "image_generator_service",
         level=config.LOG_LEVEL,
         log_file="./logs/service.log",
-        json_format=False
+        json_format=False,
     )
-    
+
     # Request logger (for API requests)
     loggers["requests"] = setup_logger(
         "image_generator_service.requests",
         level=config.LOG_LEVEL,
         log_file="./logs/requests.log",
-        json_format=True
+        json_format=True,
     )
-    
+
     # Model logger (for model operations)
     loggers["model"] = setup_logger(
         "image_generator_service.model",
         level=config.LOG_LEVEL,
         log_file="./logs/model.log",
-        json_format=False
+        json_format=False,
     )
-    
+
     # Upload logger (for image hosting)
     loggers["upload"] = setup_logger(
         "image_generator_service.upload",
         level=config.LOG_LEVEL,
         log_file="./logs/upload.log",
-        json_format=True
+        json_format=True,
     )
-    
+
     return loggers
 
 
@@ -376,7 +378,7 @@ class PerformanceTimer:
         extra = {"operation": self.operation, "event": "operation_start"}
         if self.request_id:
             extra["request_id"] = self.request_id
-            
+
         self.logger.debug(f"Started {self.operation}", extra=extra)
         return self
 
@@ -391,22 +393,18 @@ class PerformanceTimer:
         """
         self.end_time = time.time()
         duration_ms = (self.end_time - self.start_time) * 1000
-        
+
         extra = {
             "operation": self.operation,
             "duration_ms": duration_ms,
             "event": "operation_end",
-            "success": exc_type is None
+            "success": exc_type is None,
         }
         if self.request_id:
             extra["request_id"] = self.request_id
-            
+
         level = logging.INFO if exc_type is None else logging.ERROR
-        self.logger.log(
-            level,
-            f"Completed {self.operation} in {duration_ms:.2f}ms",
-            extra=extra
-        )
+        self.logger.log(level, f"Completed {self.operation} in {duration_ms:.2f}ms", extra=extra)
 
     def get_duration_ms(self) -> Optional[float]:
         """
@@ -417,6 +415,6 @@ class PerformanceTimer:
         """
         if self.start_time is None:
             return None
-        
+
         end_time = self.end_time or time.time()
         return (end_time - self.start_time) * 1000

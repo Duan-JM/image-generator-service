@@ -5,17 +5,15 @@ Image Generator Service
 
 A production-ready Text-to-Image generation service with automatic image hosting support.
 
-Author: Your Name
-Date: 2025年9月29日
-Version: 1.0.0
+Author: Duan-JM
 """
 
 # Use lazy imports to avoid importing heavy dependencies during testing
 from .config import Config
 
 __version__ = "1.0.0"
-__author__ = "Your Name"
-__email__ = "your.email@example.com"
+__author__ = "Duan-JM"
+__email__ = "vincent.duan95@outlook.com"
 
 
 def get_service():

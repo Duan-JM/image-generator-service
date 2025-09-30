@@ -174,7 +174,7 @@ main() {
     echo ""
     
     # Demo: Image enhancement (using the sample image)
-    print_info "🖼️  Testing image enhancement..."
+    print_info "🖼️  Testing image enhancement with Base64..."
     
     # Use the sample image base64 data if available
     if [ -f "${SCRIPT_DIR}/sample_image_base64.txt" ]; then
@@ -205,7 +205,7 @@ EOF
         -d @"${OUTPUT_DIR}/test_request.json" \
         "http://localhost:${IMG_GEN_PORT}/enhance"); then
         
-        print_success "Image enhancement completed"
+        print_success "Base64 image enhancement completed"
         echo "Response: $enhancement_response"
         
         # Save response to file
@@ -213,8 +213,44 @@ EOF
         print_info "Response saved to: ${OUTPUT_DIR}/enhancement_response.json"
         
     else
-        print_warning "Image enhancement request failed (this might be expected in a minimal demo)"
+        print_warning "Base64 image enhancement request failed (this might be expected in a minimal demo)"
         print_info "The service is running but might need a real image file for enhancement"
+    fi
+    
+    echo ""
+    
+    # Demo: URL image enhancement
+    print_info "🌐 Testing URL image enhancement..."
+    
+    # Create URL enhancement request using a more reliable placeholder service
+    cat > "${OUTPUT_DIR}/url_test_request.json" << EOF
+{
+    "images": ["https://via.placeholder.com/64x64.png"],
+    "generation_options": {
+        "format": "png"
+    },
+    "upload_options": {
+        "auto_upload": true,
+        "provider": "local"
+    }
+}
+EOF
+    
+    if url_enhancement_response=$(curl -s -X POST \
+        -H "Content-Type: application/json" \
+        -d @"${OUTPUT_DIR}/url_test_request.json" \
+        "http://localhost:${IMG_GEN_PORT}/enhance" 2>/dev/null); then
+        
+        print_success "URL image enhancement completed"
+        echo "Response: $url_enhancement_response"
+        
+        # Save response to file
+        echo "$url_enhancement_response" > "${OUTPUT_DIR}/url_enhancement_response.json"
+        print_info "URL response saved to: ${OUTPUT_DIR}/url_enhancement_response.json"
+        
+    else
+        print_warning "URL image enhancement failed (network issues or service limitations)"
+        print_info "This is normal if there are network connectivity issues"
     fi
     
     echo ""
@@ -240,10 +276,22 @@ EOF
     echo "2. List Models:"
     echo "   curl http://localhost:${IMG_GEN_PORT}/models"
     echo ""
-    echo "3. Enhance an image (using the sample image):"
+    echo "3. Enhance an image (using Base64):"
     echo "   curl -X POST http://localhost:${IMG_GEN_PORT}/enhance \\"
     echo "     -H 'Content-Type: application/json' \\"
     echo "     -d '{\"images\": [\"data:image/png;base64,\$(cat ${SCRIPT_DIR}/sample_image_base64.txt)\"], \"generation_options\": {\"format\": \"png\"}, \"upload_options\": {\"auto_upload\": true, \"provider\": \"local\"}}'"
+    echo ""
+    echo "4. Enhance an image (using URL):"
+    echo "   curl -X POST http://localhost:${IMG_GEN_PORT}/enhance \\"
+    echo "     -H 'Content-Type: application/json' \\"
+    echo "     -d '{\"images\": [\"https://picsum.photos/100/100\"], \"generation_options\": {\"format\": \"png\"}, \"upload_options\": {\"auto_upload\": true, \"provider\": \"local\"}}'"
+    echo ""
+    echo "5. Mixed input (URL + Base64):"
+    echo "   curl -X POST http://localhost:${IMG_GEN_PORT}/enhance \\"
+    echo "     -H 'Content-Type: application/json' \\"
+    echo "     -d '{\"images\": [\"https://picsum.photos/64/64\", \"data:image/png;base64,\$(cat ${SCRIPT_DIR}/sample_image_base64.txt)\"], \"generation_options\": {\"format\": \"png\"}, \"upload_options\": {\"auto_upload\": true, \"provider\": \"local\"}}'"
+    echo ""
+    echo "💡 For more URL examples, run: ./url_demo.sh"
     echo ""
     
     # Keep service running

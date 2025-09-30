@@ -1,6 +1,6 @@
 # Deployment Guide
 
-This guide covers various deployment options for the Image Generator Service, from development to production environments.
+This guide covers various deployment options for the Image Enhancement Service, from development to production environments.
 
 ## Table of Contents
 
@@ -19,15 +19,15 @@ This guide covers various deployment options for the Image Generator Service, fr
 
 **Minimum Requirements:**
 - CPU: 2 cores
-- RAM: 4GB
-- Storage: 10GB
+- RAM: 2GB
+- Storage: 5GB
 - OS: Linux, macOS, Windows (with Docker)
 
 **Recommended for Production:**
 - CPU: 4+ cores
-- RAM: 8GB+ (16GB+ with GPU)
-- GPU: NVIDIA GPU with 6GB+ VRAM (optional but recommended)
-- Storage: 50GB+ SSD
+- RAM: 4GB+ (8GB+ with GPU)
+- GPU: NVIDIA GPU with 4GB+ VRAM (optional but recommended for better performance)
+- Storage: 20GB+ SSD
 - OS: Ubuntu 20.04+ or similar Linux distribution
 
 ### Software Dependencies
@@ -63,7 +63,7 @@ docker run --rm --gpus all nvidia/cuda:11.0-base nvidia-smi
 
 1. **Clone the repository:**
 ```bash
-git clone https://github.com/your-username/image-generator-service.git
+git clone https://github.com/Duan-JM/image-generator-service.git
 cd image-generator-service
 ```
 
@@ -96,9 +96,17 @@ IMG_GEN_WORKERS=1
 IMG_GEN_DEBUG=false
 
 # Model Configuration
-IMG_GEN_MODEL_NAME=runwayml/stable-diffusion-v1-5
+IMG_GEN_MODEL_NAME=caidas/swin2SR-lightweight-x2-64
 IMG_GEN_DEVICE=auto
 IMG_GEN_MODEL_CACHE_DIR=/app/models
+
+# Image Processing Settings
+IMG_GEN_DEFAULT_WIDTH=256
+IMG_GEN_DEFAULT_HEIGHT=256
+IMG_GEN_MAX_WIDTH=1024
+IMG_GEN_MAX_HEIGHT=1024
+IMG_GEN_MAX_BATCH_SIZE=4
+IMG_GEN_REQUEST_TIMEOUT=120
 
 # Image Hosting
 IMG_GEN_AUTO_UPLOAD=true
@@ -113,6 +121,10 @@ AWS_ACCESS_KEY_ID=your_access_key
 AWS_SECRET_ACCESS_KEY=your_secret_key
 AWS_BUCKET_NAME=your_bucket_name
 AWS_REGION=us-east-1
+
+# URL Download Settings
+IMG_GEN_MAX_IMAGE_SIZE_MB=10
+IMG_GEN_DOWNLOAD_TIMEOUT=30
 
 # Logging
 IMG_GEN_LOG_LEVEL=INFO
@@ -152,19 +164,19 @@ cp docker-compose.yml docker-compose.prod.yml
 version: '3.8'
 
 services:
-  image-generator-service:
+  image-enhancement-service:
     restart: unless-stopped
     environment:
-      - IMG_GEN_WORKERS=4
+      - IMG_GEN_WORKERS=2
       - IMG_GEN_DEBUG=false
       - IMG_GEN_LOG_LEVEL=INFO
     deploy:
       resources:
         limits:
-          memory: 8G
-          cpus: '4'
-        reservations:
           memory: 4G
+          cpus: '2'
+        reservations:
+          memory: 2G
           devices:
             - driver: nvidia
               count: 1
@@ -174,7 +186,7 @@ services:
       interval: 30s
       timeout: 10s
       retries: 3
-      start_period: 120s
+      start_period: 60s
 ```
 
 3. **Deploy with Nginx:**
@@ -215,7 +227,7 @@ server {
 
 **1. Create namespace:**
 ```bash
-kubectl create namespace image-generator
+kubectl create namespace image-enhancement
 ```
 
 **2. Create configmap:**
@@ -224,15 +236,17 @@ kubectl create namespace image-generator
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: image-generator-config
-  namespace: image-generator
+  name: image-enhancement-config
+  namespace: image-enhancement
 data:
   IMG_GEN_HOST: "0.0.0.0"
   IMG_GEN_PORT: "8000"
   IMG_GEN_WORKERS: "2"
-  IMG_GEN_MODEL_NAME: "runwayml/stable-diffusion-v1-5"
+  IMG_GEN_MODEL_NAME: "caidas/swin2SR-lightweight-x2-64"
   IMG_GEN_DEVICE: "auto"
   IMG_GEN_LOG_LEVEL: "INFO"
+  IMG_GEN_MAX_BATCH_SIZE: "4"
+  IMG_GEN_REQUEST_TIMEOUT: "120"
 ```
 
 **3. Create secret:**
@@ -241,8 +255,8 @@ data:
 apiVersion: v1
 kind: Secret
 metadata:
-  name: image-generator-secrets
-  namespace: image-generator
+  name: image-enhancement-secrets
+  namespace: image-enhancement
 type: Opaque
 stringData:
   IMGUR_CLIENT_ID: "your_imgur_client_id"
@@ -257,13 +271,13 @@ apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
   name: model-cache-pvc
-  namespace: image-generator
+  namespace: image-enhancement
 spec:
   accessModes:
     - ReadWriteOnce
   resources:
     requests:
-      storage: 20Gi
+      storage: 10Gi
   storageClassName: fast-ssd
 ```
 
@@ -273,59 +287,59 @@ spec:
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: image-generator-service
-  namespace: image-generator
+  name: image-enhancement-service
+  namespace: image-enhancement
 spec:
   replicas: 2
   selector:
     matchLabels:
-      app: image-generator-service
+      app: image-enhancement-service
   template:
     metadata:
       labels:
-        app: image-generator-service
+        app: image-enhancement-service
     spec:
       containers:
-      - name: image-generator-service
-        image: image-generator-service:latest
+      - name: image-enhancement-service
+        image: image-enhancement-service:latest
         ports:
         - containerPort: 8000
         envFrom:
         - configMapRef:
-            name: image-generator-config
+            name: image-enhancement-config
         - secretRef:
-            name: image-generator-secrets
+            name: image-enhancement-secrets
         volumeMounts:
         - name: model-cache
           mountPath: /app/models
-        - name: generated-images
-          mountPath: /app/generated_images
+        - name: enhanced-images
+          mountPath: /app/enhanced_images
         resources:
           requests:
-            memory: "4Gi"
-            cpu: "1"
+            memory: "2Gi"
+            cpu: "0.5"
             nvidia.com/gpu: 1
           limits:
-            memory: "8Gi"
-            cpu: "4"
+            memory: "4Gi"
+            cpu: "2"
             nvidia.com/gpu: 1
         livenessProbe:
           httpGet:
             path: /health
             port: 8000
-          initialDelaySeconds: 120
+          initialDelaySeconds: 60
           periodSeconds: 30
         readinessProbe:
           httpGet:
             path: /health
             port: 8000
-          initialDelaySeconds: 60
+          initialDelaySeconds: 30
           periodSeconds: 10
       volumes:
       - name: model-cache
         persistentVolumeClaim:
           claimName: model-cache-pvc
-      - name: generated-images
+      - name: enhanced-images
         emptyDir: {}
       nodeSelector:
         accelerator: nvidia-tesla-k80  # Adjust for your GPU nodes
@@ -337,11 +351,11 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
-  name: image-generator-service
-  namespace: image-generator
+  name: image-enhancement-service
+  namespace: image-enhancement
 spec:
   selector:
-    app: image-generator-service
+    app: image-enhancement-service
   ports:
     - protocol: TCP
       port: 80
@@ -355,18 +369,19 @@ spec:
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
-  name: image-generator-ingress
-  namespace: image-generator
+  name: image-enhancement-ingress
+  namespace: image-enhancement
   annotations:
     kubernetes.io/ingress.class: nginx
     cert-manager.io/cluster-issuer: letsencrypt-prod
     nginx.ingress.kubernetes.io/rate-limit: "10"
     nginx.ingress.kubernetes.io/rate-limit-window: "1m"
+    nginx.ingress.kubernetes.io/proxy-body-size: "10m"
 spec:
   tls:
   - hosts:
     - your-domain.com
-    secretName: image-generator-tls
+    secretName: image-enhancement-tls
   rules:
   - host: your-domain.com
     http:
@@ -375,7 +390,7 @@ spec:
         pathType: Prefix
         backend:
           service:
-            name: image-generator-service
+            name: image-enhancement-service
             port:
               number: 80
 ```
@@ -427,22 +442,22 @@ export PATH="$HOME/.local/bin:$PATH"
 
 1. **Create application user:**
 ```bash
-sudo useradd -r -s /bin/bash -d /opt/image-generator imggen
-sudo mkdir -p /opt/image-generator
-sudo chown imggen:imggen /opt/image-generator
+sudo useradd -r -s /bin/bash -d /opt/image-enhancement imgenhance
+sudo mkdir -p /opt/image-enhancement
+sudo chown imgenhance:imgenhance /opt/image-enhancement
 ```
 
 2. **Clone and setup application:**
 ```bash
-sudo -u imggen bash
-cd /opt/image-generator
-git clone https://github.com/your-username/image-generator-service.git .
+sudo -u imgenhance bash
+cd /opt/image-enhancement
+git clone https://github.com/Duan-JM/image-generator-service.git .
 poetry install --only=main
 ```
 
 3. **Create directories:**
 ```bash
-mkdir -p models generated_images logs
+mkdir -p models enhanced_images logs
 ```
 
 4. **Create environment file:**
@@ -450,8 +465,8 @@ mkdir -p models generated_images logs
 cat > .env << EOF
 IMG_GEN_HOST=0.0.0.0
 IMG_GEN_PORT=8000
-IMG_GEN_WORKERS=4
-IMG_GEN_MODEL_NAME=runwayml/stable-diffusion-v1-5
+IMG_GEN_WORKERS=2
+IMG_GEN_MODEL_NAME=caidas/swin2SR-lightweight-x2-64
 IMG_GEN_DEVICE=auto
 IMG_GEN_LOG_LEVEL=INFO
 # Add other configuration...
@@ -462,18 +477,18 @@ EOF
 
 **Create service file:**
 ```bash
-sudo tee /etc/systemd/system/image-generator.service << EOF
+sudo tee /etc/systemd/system/image-enhancement.service << EOF
 [Unit]
-Description=Image Generator Service
+Description=Image Enhancement Service
 After=network.target
 
 [Service]
 Type=exec
-User=imggen
-Group=imggen
-WorkingDirectory=/opt/image-generator
-EnvironmentFile=/opt/image-generator/.env
-ExecStart=/opt/image-generator/.venv/bin/python main.py
+User=imgenhance
+Group=imgenhance
+WorkingDirectory=/opt/image-enhancement
+EnvironmentFile=/opt/image-enhancement/.env
+ExecStart=/opt/image-enhancement/.venv/bin/python main.py
 Restart=always
 RestartSec=10
 KillMode=mixed
@@ -483,7 +498,7 @@ KillSignal=SIGTERM
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
-ReadWritePaths=/opt/image-generator
+ReadWritePaths=/opt/image-enhancement
 
 # Resource limits
 LimitNOFILE=65536
@@ -497,9 +512,9 @@ EOF
 **Enable and start service:**
 ```bash
 sudo systemctl daemon-reload
-sudo systemctl enable image-generator
-sudo systemctl start image-generator
-sudo systemctl status image-generator
+sudo systemctl enable image-enhancement
+sudo systemctl start image-enhancement
+sudo systemctl status image-enhancement
 ```
 
 ### Nginx Reverse Proxy
@@ -511,8 +526,8 @@ sudo apt install nginx
 
 **Create site configuration:**
 ```bash
-sudo tee /etc/nginx/sites-available/image-generator << EOF
-upstream image_generator {
+sudo tee /etc/nginx/sites-available/image-enhancement << EOF
+upstream image_enhancement {
     server 127.0.0.1:8000;
 }
 
@@ -525,22 +540,22 @@ server {
     # Rate limiting
     limit_req_zone \$binary_remote_addr zone=api:10m rate=10r/m;
     
-    location /generate {
+    location /enhance {
         limit_req zone=api burst=5 nodelay;
         
-        proxy_pass http://image_generator;
+        proxy_pass http://image_enhancement;
         proxy_set_header Host \$host;
         proxy_set_header X-Real-IP \$remote_addr;
         proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto \$scheme;
         
         proxy_connect_timeout 30s;
-        proxy_send_timeout 300s;
-        proxy_read_timeout 300s;
+        proxy_send_timeout 120s;
+        proxy_read_timeout 120s;
     }
     
     location / {
-        proxy_pass http://image_generator;
+        proxy_pass http://image_enhancement;
         proxy_set_header Host \$host;
         proxy_set_header X-Real-IP \$remote_addr;
         proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
@@ -552,7 +567,7 @@ EOF
 
 **Enable site:**
 ```bash
-sudo ln -s /etc/nginx/sites-available/image-generator /etc/nginx/sites-enabled/
+sudo ln -s /etc/nginx/sites-available/image-enhancement /etc/nginx/sites-enabled/
 sudo nginx -t
 sudo systemctl reload nginx
 ```
@@ -581,14 +596,23 @@ async def authenticate_request(request):
 ```
 
 3. **Content Security:**
-- Enable safety checker in production
-- Implement content filtering
-- Monitor generated content
+- Validate URL inputs to prevent SSRF attacks
+- Implement file type and size restrictions
+- Monitor image downloads and processing
+- Block access to private IP ranges and localhost
 
-4. **Network Security:**
+4. **URL Download Security:**
+- Restrict allowed domains (optional whitelist)
+- Set timeout limits for downloads
+- Limit maximum file sizes
+- Prevent infinite redirects
+- Validate SSL certificates for HTTPS URLs
+
+5. **Network Security:**
 - Use HTTPS/TLS encryption
 - Implement rate limiting
 - Monitor for abuse
+- Consider network isolation for URL downloads
 
 ### Performance Optimization
 
@@ -651,8 +675,9 @@ rsync -av --progress generated_images/ backup-server:/backup/images/
 # Add to your application
 from prometheus_client import Counter, Histogram, generate_latest
 
-generation_counter = Counter('images_generated_total', 'Total generated images')
-generation_time = Histogram('image_generation_seconds', 'Time spent generating images')
+enhancement_counter = Counter('images_enhanced_total', 'Total enhanced images')
+enhancement_time = Histogram('image_enhancement_seconds', 'Time spent enhancing images')
+url_download_counter = Counter('url_downloads_total', 'Total URL downloads', ['status'])
 
 @app.route('/metrics')
 def metrics():
@@ -677,7 +702,7 @@ fi
 # docker-compose.logging.yml
 version: '3.8'
 services:
-  image-generator-service:
+  image-enhancement-service:
     logging:
       driver: "json-file"
       options:
@@ -717,10 +742,10 @@ services:
 
 **Load Balancer Configuration:**
 ```nginx
-upstream image_generator {
+upstream image_enhancement {
     server 10.0.1.10:8000 weight=3;
     server 10.0.1.11:8000 weight=3;
-    server 10.0.1.12:8000 weight=2;  # Slower GPU
+    server 10.0.1.12:8000 weight=2;  # Lower spec hardware
     
     # Health checks
     keepalive 32;
@@ -732,13 +757,13 @@ upstream image_generator {
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:
-  name: image-generator-hpa
-  namespace: image-generator
+  name: image-enhancement-hpa
+  namespace: image-enhancement
 spec:
   scaleTargetRef:
     apiVersion: apps/v1
     kind: Deployment
-    name: image-generator-service
+    name: image-enhancement-service
   minReplicas: 2
   maxReplicas: 10
   metrics:
@@ -761,16 +786,16 @@ spec:
 **Resource Adjustment:**
 ```yaml
 services:
-  image-generator-service:
+  image-enhancement-service:
     deploy:
       resources:
         limits:
-          memory: 16G      # Increased
-          cpus: '8'        # Increased
+          memory: 8G       # Enhanced for multiple concurrent requests
+          cpus: '4'        # Increased for better URL download performance
         reservations:
           devices:
             - driver: nvidia
-              count: 2     # Multiple GPUs
+              count: 1     # GPU for SwinIR acceleration (optional)
               capabilities: [gpu]
 ```
 
@@ -780,15 +805,17 @@ services:
 
 **Out of Memory:**
 ```bash
-# Check GPU memory
-nvidia-smi
+# Check available memory
+free -h
 
-# Reduce batch size or image dimensions
-export IMG_GEN_DEFAULT_WIDTH=256
-export IMG_GEN_DEFAULT_HEIGHT=256
+# Reduce concurrent processing
+export IMG_ENHANCE_MAX_CONCURRENT=1
+
+# Monitor memory usage
+top -p $(pgrep -f image_enhancement)
 
 # Enable memory optimizations
-export IMG_GEN_ENABLE_CPU_OFFLOAD=true
+export IMG_ENHANCE_ENABLE_CPU_OFFLOAD=true
 ```
 
 **Model Loading Fails:**
@@ -796,25 +823,40 @@ export IMG_GEN_ENABLE_CPU_OFFLOAD=true
 # Check disk space
 df -h
 
-# Check internet connectivity
+# Check internet connectivity for model downloads
 curl -I https://huggingface.co
 
 # Clear cache and retry
 rm -rf models/
 mkdir models
+
+# Manual model download
+huggingface-cli download caidas/swin2SR-lightweight-x2-64
+```
+
+**URL Download Issues:**
+```bash
+# Test URL accessibility
+curl -I "https://picsum.photos/400/300"
+
+# Check redirect handling
+curl -L -I "https://picsum.photos/400/300"
+
+# Debug download in service
+export IMG_ENHANCE_DEBUG_DOWNLOADS=true
 ```
 
 **Service Won't Start:**
 ```bash
 # Check logs
-docker-compose logs image-generator-service
+docker-compose logs image-enhancement-service
 # or for systemd
-sudo journalctl -u image-generator -f
+sudo journalctl -u image-enhancement -f
 
 # Check ports
 sudo netstat -tlnp | grep 8000
 
-# Check configuration
+# Test configuration
 python -c "from image_generator_service import Config; print(Config())"
 ```
 
@@ -822,41 +864,58 @@ python -c "from image_generator_service import Config; print(Config())"
 
 **Enable Debug Logging:**
 ```bash
-export IMG_GEN_DEBUG=true
-export IMG_GEN_LOG_LEVEL=DEBUG
+export IMG_ENHANCE_DEBUG=true
+export IMG_ENHANCE_LOG_LEVEL=DEBUG
 ```
 
 **Container Debug:**
 ```bash
 # Access running container
-docker exec -it image-generator-service bash
+docker exec -it image-enhancement-service bash
 
 # Check Python environment
-python -c "import torch; print(torch.cuda.is_available())"
+python -c "import PIL; print(PIL.__version__)"
+
+# Test model loading
+python -c "from image_generator_service.model import ImageEnhancementModel; model = ImageEnhancementModel()"
 ```
 
 ### Performance Issues
 
-**Slow Generation:**
+**Slow Enhancement:**
 ```bash
-# Check GPU utilization
-nvidia-smi -l 1
+# Check CPU utilization
+htop
 
-# Profile generation
-python main.py --profile
+# Profile enhancement requests
+python -m cProfile -o profile.stats main.py
 
-# Reduce quality for speed
-export IMG_GEN_DEFAULT_STEPS=10
+# Monitor processing time
+tail -f logs/requests.log | grep "processing_time"
+```
+
+**URL Download Timeouts:**
+```bash
+# Check network latency
+ping google.com
+
+# Increase download timeout
+export IMG_ENHANCE_DOWNLOAD_TIMEOUT=60
+
+# Test problematic URLs manually
+curl -v --max-time 30 "https://example.com/image.jpg"
 ```
 
 **High Memory Usage:**
 ```bash
 # Monitor memory
-docker stats image-generator-service
+docker stats image-enhancement-service
 
-# Enable memory optimizations
-export IMG_GEN_ENABLE_ATTENTION_SLICING=true
-export IMG_GEN_ENABLE_MEMORY_EFFICIENT_ATTENTION=true
+# Enable garbage collection
+export IMG_ENHANCE_ENABLE_GC=true
+
+# Limit image sizes
+export IMG_ENHANCE_MAX_IMAGE_SIZE=10485760  # 10MB
 ```
 
 This deployment guide covers the most common deployment scenarios. Choose the approach that best fits your infrastructure and requirements.

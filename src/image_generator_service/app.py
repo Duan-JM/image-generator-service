@@ -7,9 +7,7 @@ This module implements an Image Super-Resolution service using Sanic web framewo
 The service provides RESTful API endpoints for enhancing images using SwinIR/Swin2SR
 models with automatic image hosting support.
 
-Author: Your Name
-Date: 2025年9月29日
-Version: 1.0.0
+Author: Duan-JM
 """
 
 import asyncio
@@ -44,8 +42,10 @@ from .utils.exceptions import (
     ModelNotLoadedError,
     ResourceError,
     SafetyError,
+    URLDownloadError,
     ValidationError,
 )
+from .utils.image_downloader import ImageDownloader
 from .utils.logger import PerformanceTimer, RequestLogger, setup_service_logging
 
 
@@ -71,6 +71,7 @@ class ImageGeneratorService:
         # Initialize components
         self.model_manager = None
         self.upload_manager = None
+        self.image_downloader = None
 
         # Setup logging
         self.loggers = setup_service_logging(self.config)
@@ -185,19 +186,71 @@ class ImageGeneratorService:
                 if not self.model_manager or not self.model_manager.is_model_loaded:
                     raise ModelNotLoadedError(self.config.MODEL_NAME)
 
-                # Parse base64 images
+                # Parse images (base64 or URLs)
                 import base64
                 from io import BytesIO
 
                 from PIL import Image
 
                 input_images = []
-                for img_data in request_data.images:
-                    # Extract base64 data
-                    header, data = img_data.split(",", 1)
-                    img_bytes = base64.b64decode(data)
-                    pil_image = Image.open(BytesIO(img_bytes)).convert("RGB")
-                    input_images.append(pil_image)
+                for i, img_data in enumerate(request_data.images):
+                    try:
+                        if img_data.startswith(("http://", "https://")):
+                            # Download image from URL
+                            if not self.image_downloader:
+                                raise URLDownloadError(
+                                    "Image downloader not initialized",
+                                    error_code="DOWNLOADER_NOT_INITIALIZED",
+                                )
+
+                            pil_image, metadata = await self.image_downloader.download_image(
+                                img_data
+                            )
+                            input_images.append(pil_image)
+
+                            self.logger.info(
+                                f"Downloaded image {i+1} from URL",
+                                extra={
+                                    "request_id": request_id,
+                                    "url": img_data,
+                                    "dimensions": (
+                                        metadata.get("width", 0),
+                                        metadata.get("height", 0),
+                                    ),
+                                    "size_bytes": metadata.get("size_bytes", 0),
+                                },
+                            )
+
+                        elif img_data.startswith("data:image/"):
+                            # Parse base64 image
+                            header, data = img_data.split(",", 1)
+                            img_bytes = base64.b64decode(data)
+                            pil_image = Image.open(BytesIO(img_bytes)).convert("RGB")
+                            input_images.append(pil_image)
+
+                            self.logger.info(
+                                f"Parsed base64 image {i+1}",
+                                extra={
+                                    "request_id": request_id,
+                                    "dimensions": (pil_image.width, pil_image.height),
+                                    "size_bytes": len(img_bytes),
+                                },
+                            )
+
+                        else:
+                            raise ValidationError(
+                                f"Image {i+1} must be either a base64 data URL or HTTP/HTTPS URL",
+                                error_code="INVALID_IMAGE_FORMAT",
+                            )
+
+                    except (URLDownloadError, ValidationError):
+                        raise
+                    except Exception as e:
+                        raise ValidationError(
+                            f"Failed to process image {i+1}: {str(e)}",
+                            error_code="IMAGE_PROCESSING_ERROR",
+                            details={"image_index": i + 1, "error": str(e)},
+                        )
 
                 # Enhance images
                 with PerformanceTimer(self.logger, "Complete image enhancement", request_id):
@@ -309,6 +362,18 @@ class ImageGeneratorService:
                     request_id=request_id,
                 )
                 return json(error_response.model_dump(), status=500)
+
+            except URLDownloadError as e:
+                self.logger.error(
+                    f"URL download failed: {str(e)}", extra={"request_id": request_id}
+                )
+                error_response = ErrorResponse(
+                    error="URLDownloadError",
+                    message=str(e),
+                    details=e.details,
+                    request_id=request_id,
+                )
+                return json(error_response.model_dump(), status=400)
 
             except ImageUploadError as e:
                 self.logger.error(
@@ -494,6 +559,13 @@ class ImageGeneratorService:
 
             # Initialize upload manager
             self.upload_manager = ImageUploadManager(self.config)
+
+            # Initialize image downloader
+            self.image_downloader = ImageDownloader(
+                max_file_size=self.config.MAX_IMAGE_SIZE_MB * 1024 * 1024,
+                timeout=30,  # 30 seconds timeout
+                user_agent=f"ImageGeneratorService/{self.config.SERVICE_VERSION}",
+            )
 
             # Load the model
             await self.model_manager.load_model()
