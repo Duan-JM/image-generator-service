@@ -10,16 +10,12 @@ models with automatic image hosting support.
 Author: Duan-JM
 """
 
-import asyncio
 import base64
-import logging
-import os
-import sys
 import time
 import uuid
-from datetime import datetime
-from typing import Any, Dict, List
+from io import BytesIO
 
+from PIL import Image
 from sanic import HTTPResponse, Request, Sanic
 from sanic.exceptions import SanicException
 from sanic.response import json
@@ -36,18 +32,60 @@ from .schemas import (
 )
 from .upload import ImageUploadManager
 from .utils.exceptions import (
-    ConfigurationError,
     ImageGenerationError,
-    ImageGeneratorServiceError,
     ImageUploadError,
     ModelNotLoadedError,
-    ResourceError,
     SafetyError,
     URLDownloadError,
     ValidationError,
 )
 from .utils.image_downloader import ImageDownloader
 from .utils.logger import PerformanceTimer, RequestLogger, setup_service_logging
+
+
+def normalize_image_format(format_str: str) -> str:
+    """
+    Normalize image format string for PIL/Pillow compatibility.
+
+    PIL expects specific format strings (e.g., 'JPEG' not 'JPG').
+    This function maps format aliases to their canonical PIL names.
+
+    Args:
+        format_str: Format string from ImageFormat enum (e.g., 'jpg', 'tif')
+
+    Returns:
+        Normalized format string for PIL (e.g., 'JPEG', 'TIFF')
+    """
+    format_upper = format_str.upper()
+
+    # Map format aliases to PIL-compatible names
+    format_mapping = {
+        "JPG": "JPEG",
+        "TIF": "TIFF",
+    }
+
+    return format_mapping.get(format_upper, format_upper)
+
+
+def get_mime_type(format_str: str) -> str:
+    """
+    Get the MIME type for an image format.
+
+    Args:
+        format_str: Format string from ImageFormat enum
+
+    Returns:
+        MIME type string (e.g., 'image/jpeg')
+    """
+    # Normalize common aliases for MIME type
+    format_lower = format_str.lower()
+    mime_mapping = {
+        "jpg": "jpeg",
+        "tif": "tiff",
+    }
+
+    mime_format = mime_mapping.get(format_lower, format_lower)
+    return f"image/{mime_format}"
 
 
 class ImageGeneratorService:
@@ -122,7 +160,6 @@ class ImageGeneratorService:
                     "service": "Image Generator Service",
                     "version": self.config.SERVICE_VERSION,
                     "status": "running",
-                    "docs": "/docs",
                     "health": "/health",
                 }
             )
@@ -164,7 +201,6 @@ class ImageGeneratorService:
             request_id = str(uuid.uuid4())
 
             try:
-                # Parse and validate request
                 try:
                     request_data = ImageEnhancementRequest(**request.json)
                 except Exception as e:
@@ -188,11 +224,6 @@ class ImageGeneratorService:
                     raise ModelNotLoadedError(self.config.MODEL_NAME)
 
                 # Parse images (base64 or URLs)
-                import base64
-                from io import BytesIO
-
-                from PIL import Image
-
                 input_images = []
                 for i, img_data in enumerate(request_data.images):
                     try:
@@ -243,7 +274,6 @@ class ImageGeneratorService:
                                 f"Image {i+1} must be either a base64 data URL or HTTP/HTTPS URL",
                                 error_code="INVALID_IMAGE_FORMAT",
                             )
-
                     except (URLDownloadError, ValidationError):
                         raise
                     except Exception as e:
@@ -255,7 +285,7 @@ class ImageGeneratorService:
 
                 # Enhance images
                 with PerformanceTimer(self.logger, "Complete image enhancement", request_id):
-                    enhanced_images = await self.model_manager.enhance_images(
+                    enhanced_images = self.model_manager.enhance_images(
                         input_images, request_data.generation_options, request_id
                     )
 
@@ -264,18 +294,26 @@ class ImageGeneratorService:
 
                     # If return_base64 is True, convert images to base64 and skip disk storage
                     if request_data.upload_options.return_base64:
-                        from io import BytesIO
 
                         for i, image in enumerate(enhanced_images):
                             # Convert image to base64
                             buffer = BytesIO()
-                            img_format = request_data.generation_options.format.value.upper()
-                            image.save(buffer, format=img_format)
+                            format_value = request_data.generation_options.format.value
+                            pil_format = normalize_image_format(format_value)
+
+                            # Handle JPEG format: convert RGBA to RGB if needed
+                            if pil_format == "JPEG" and image.mode in ("RGBA", "LA", "P"):
+                                # JPEG doesn't support transparency
+                                rgb_image = image.convert("RGB")
+                                rgb_image.save(buffer, format=pil_format, quality=95)
+                            else:
+                                image.save(buffer, format=pil_format)
+
                             img_bytes = buffer.getvalue()
                             img_b64 = base64.b64encode(img_bytes).decode("utf-8")
 
-                            # Create data URL
-                            mime_type = f"image/{request_data.generation_options.format.value}"
+                            # Create data URL with proper MIME type
+                            mime_type = get_mime_type(format_value)
                             base64_data = f"data:{mime_type};base64,{img_b64}"
 
                             generated_image = GeneratedImage(
@@ -582,7 +620,7 @@ class ImageGeneratorService:
 
             return json(error_response.model_dump(), status=500)
 
-    async def initialize(self):
+    def initialize(self):
         """
         Initialize the service components.
 
@@ -609,7 +647,7 @@ class ImageGeneratorService:
             )
 
             # Load the model
-            await self.model_manager.load_model()
+            self.model_manager.load_model()
 
             self.logger.info("Service initialization completed successfully")
 
@@ -617,7 +655,7 @@ class ImageGeneratorService:
             self.logger.error(f"Service initialization failed: {str(e)}", exc_info=True)
             raise
 
-    async def cleanup(self):
+    def cleanup(self):
         """
         Cleanup service resources.
 
@@ -627,7 +665,7 @@ class ImageGeneratorService:
 
         try:
             if self.model_manager:
-                await self.model_manager.cleanup()
+                self.model_manager.cleanup()
 
             self.logger.info("Service cleanup completed")
 
@@ -655,14 +693,14 @@ class ImageGeneratorService:
 
         # Setup startup and shutdown handlers
         @self.app.before_server_start
-        async def setup_service(app, loop):
+        def setup_service(app, loop):
             """Initialize service before starting server."""
-            await self.initialize()
+            self.initialize()
 
         @self.app.after_server_stop
-        async def cleanup_service(app, loop):
+        def cleanup_service(app, loop):
             """Cleanup service after stopping server."""
-            await self.cleanup()
+            self.cleanup()
 
         self.logger.info(
             f"Starting Image Generator Service on {host}:{port} "

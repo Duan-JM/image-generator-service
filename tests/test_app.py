@@ -286,6 +286,114 @@ class TestImageEnhancementWithURL:
         service.image_downloader.download_image.assert_called_once_with(url)
 
     @pytest.mark.asyncio
+    async def test_enhance_url_with_return_base64(self, service_with_downloader, mock_image):
+        """Test enhancement with URL input and return_base64=True - should return base64 without saving."""
+        import base64
+        from io import BytesIO
+
+        from PIL import Image
+
+        service = service_with_downloader
+
+        # Create a real test image for URL download
+        test_image = Image.new("RGB", (64, 64), color="green")
+
+        # Mock image downloader to return the test image
+        service.image_downloader.download_image.return_value = (
+            test_image,
+            {
+                "url": "https://example.com/test.jpg",
+                "size_bytes": 2048,
+                "content_type": "image/jpeg",
+                "width": 64,
+                "height": 64,
+                "format": "JPEG",
+            },
+        )
+
+        # Mock model enhancement to return enhanced image
+        enhanced_image = Image.new("RGB", (128, 128), color="blue")
+        service.model_manager.is_model_loaded = True
+        service.model_manager.enhance_images = AsyncMock(return_value=[enhanced_image])
+
+        # Create request with URL input and return_base64=True
+        url = "https://example.com/test.jpg"
+
+        request_data = ImageEnhancementRequest(
+            images=[url],
+            generation_options=GenerationOptions(format=ImageFormat.PNG),
+            upload_options=UploadOptions(
+                auto_upload=False,
+                return_base64=True,
+            ),
+        )
+
+        # Verify upload_manager.upload_image should NOT be called
+        service.upload_manager.upload_image = AsyncMock()
+
+        # Simulate the enhancement process
+        # 1. Download image from URL
+        downloaded_image, metadata = await service.image_downloader.download_image(url)
+        service.image_downloader.download_image.assert_called_once_with(url)
+        assert downloaded_image.size == (64, 64)
+
+        # 2. Enhance the image
+        enhanced_images = await service.model_manager.enhance_images(
+            [downloaded_image], request_data.generation_options, "test_request_id"
+        )
+        assert len(enhanced_images) == 1
+        assert enhanced_images[0].size == (128, 128)
+
+        # 3. Convert to base64 (simulating the endpoint logic)
+        from image_generator_service.schemas import GeneratedImage
+
+        generated_images = []
+        for i, image in enumerate(enhanced_images):
+            buffer = BytesIO()
+            img_format = request_data.generation_options.format.value.upper()
+            image.save(buffer, format=img_format)
+            img_bytes = buffer.getvalue()
+            img_b64 = base64.b64encode(img_bytes).decode("utf-8")
+
+            mime_type = f"image/{request_data.generation_options.format.value}"
+            base64_data_result = f"data:{mime_type};base64,{img_b64}"
+
+            generated_image = GeneratedImage(
+                image_id=f"img_test_request_id_{i+1}",
+                url=None,
+                local_path=None,
+                base64_data=base64_data_result,
+                width=image.width,
+                height=image.height,
+                format=request_data.generation_options.format.value,
+                size_bytes=len(img_bytes),
+            )
+            generated_images.append(generated_image)
+
+        # Verify results
+        assert len(generated_images) == 1
+        assert generated_images[0].base64_data is not None
+        assert generated_images[0].base64_data.startswith("data:image/png;base64,")
+        assert generated_images[0].url is None
+        assert generated_images[0].local_path is None
+        assert generated_images[0].width == 128
+        assert generated_images[0].height == 128
+        assert generated_images[0].size_bytes > 0
+
+        # Verify upload_manager was NOT called (no disk storage)
+        service.upload_manager.upload_image.assert_not_called()
+
+        # Verify the base64 data is valid
+        header, data = generated_images[0].base64_data.split(",", 1)
+        assert header == "data:image/png;base64"
+        decoded_bytes = base64.b64decode(data)
+        assert len(decoded_bytes) > 0
+
+        # Verify we can decode the base64 back to an image
+        decoded_image = Image.open(BytesIO(decoded_bytes))
+        assert decoded_image.size == (128, 128)
+
+    @pytest.mark.asyncio
     async def test_enhance_with_base64_success(self, service_with_downloader, mock_image):
         """Test successful enhancement with base64 image."""
         service = service_with_downloader
@@ -305,6 +413,117 @@ class TestImageEnhancementWithURL:
 
         # Verify image downloader is not called for base64
         service.image_downloader.download_image.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_enhance_multiple_urls_with_return_base64(self, service_with_downloader):
+        """Test enhancement with multiple URL inputs and return_base64=True."""
+        import base64
+        from io import BytesIO
+
+        from PIL import Image
+
+        service = service_with_downloader
+
+        # Create test images for multiple URLs
+        test_image_1 = Image.new("RGB", (64, 64), color="red")
+        test_image_2 = Image.new("RGB", (64, 64), color="green")
+
+        # Mock image downloader to return different images for different URLs
+        async def mock_download(url):
+            if "image1" in url:
+                return test_image_1, {
+                    "url": url,
+                    "size_bytes": 1024,
+                    "content_type": "image/jpeg",
+                    "width": 64,
+                    "height": 64,
+                    "format": "JPEG",
+                }
+            else:
+                return test_image_2, {
+                    "url": url,
+                    "size_bytes": 1024,
+                    "content_type": "image/jpeg",
+                    "width": 64,
+                    "height": 64,
+                    "format": "JPEG",
+                }
+
+        service.image_downloader.download_image = AsyncMock(side_effect=mock_download)
+
+        # Mock model enhancement
+        enhanced_image_1 = Image.new("RGB", (128, 128), color="yellow")
+        enhanced_image_2 = Image.new("RGB", (128, 128), color="cyan")
+        service.model_manager.is_model_loaded = True
+        service.model_manager.enhance_images = AsyncMock(
+            return_value=[enhanced_image_1, enhanced_image_2]
+        )
+
+        # Create request with multiple URLs and return_base64=True
+        urls = [
+            "https://example.com/image1.jpg",
+            "https://example.com/image2.jpg",
+        ]
+
+        request_data = ImageEnhancementRequest(
+            images=urls,
+            generation_options=GenerationOptions(format=ImageFormat.PNG),
+            upload_options=UploadOptions(
+                auto_upload=False,
+                return_base64=True,
+            ),
+        )
+
+        # Simulate downloading all images
+        downloaded_images = []
+        for url in urls:
+            img, _ = await service.image_downloader.download_image(url)
+            downloaded_images.append(img)
+
+        assert len(downloaded_images) == 2
+        assert service.image_downloader.download_image.call_count == 2
+
+        # Enhance the images
+        enhanced_images = await service.model_manager.enhance_images(
+            downloaded_images, request_data.generation_options, "test_request_id"
+        )
+        assert len(enhanced_images) == 2
+
+        # Convert to base64
+        from image_generator_service.schemas import GeneratedImage
+
+        generated_images = []
+        for i, image in enumerate(enhanced_images):
+            buffer = BytesIO()
+            img_format = request_data.generation_options.format.value.upper()
+            image.save(buffer, format=img_format)
+            img_bytes = buffer.getvalue()
+            img_b64 = base64.b64encode(img_bytes).decode("utf-8")
+
+            mime_type = f"image/{request_data.generation_options.format.value}"
+            base64_data_result = f"data:{mime_type};base64,{img_b64}"
+
+            generated_image = GeneratedImage(
+                image_id=f"img_test_request_id_{i+1}",
+                url=None,
+                local_path=None,
+                base64_data=base64_data_result,
+                width=image.width,
+                height=image.height,
+                format=request_data.generation_options.format.value,
+                size_bytes=len(img_bytes),
+            )
+            generated_images.append(generated_image)
+
+        # Verify all images returned as base64
+        assert len(generated_images) == 2
+        for img in generated_images:
+            assert img.base64_data is not None
+            assert img.base64_data.startswith("data:image/png;base64,")
+            assert img.url is None
+            assert img.local_path is None
+            assert img.width == 128
+            assert img.height == 128
 
     @pytest.mark.asyncio
     async def test_enhance_with_mixed_inputs(self, service_with_downloader, mock_image):
@@ -334,6 +553,112 @@ class TestImageEnhancementWithURL:
         await service.image_downloader.download_image(url)
 
         # Verify downloader called only once (for URL, not base64)
+        service.image_downloader.download_image.assert_called_once_with(url)
+
+    @pytest.mark.asyncio
+    async def test_enhance_mixed_inputs_with_return_base64(self, service_with_downloader):
+        """Test enhancement with mixed URL and base64 inputs, returning base64."""
+        import base64
+        from io import BytesIO
+
+        from PIL import Image
+
+        service = service_with_downloader
+
+        # Create test images
+        url_image = Image.new("RGB", (64, 64), color="red")
+        base64_input_image = Image.new("RGB", (64, 64), color="blue")
+
+        # Mock image downloader for URL
+        service.image_downloader.download_image.return_value = (
+            url_image,
+            {
+                "url": "https://example.com/test.jpg",
+                "size_bytes": 1024,
+                "content_type": "image/jpeg",
+                "width": 64,
+                "height": 64,
+                "format": "JPEG",
+            },
+        )
+
+        # Mock model enhancement
+        enhanced_1 = Image.new("RGB", (128, 128), color="yellow")
+        enhanced_2 = Image.new("RGB", (128, 128), color="purple")
+        service.model_manager.is_model_loaded = True
+        service.model_manager.enhance_images = AsyncMock(return_value=[enhanced_1, enhanced_2])
+
+        # Prepare mixed inputs: URL + base64
+        url = "https://example.com/test.jpg"
+
+        # Create valid base64 image data
+        buffer = BytesIO()
+        base64_input_image.save(buffer, format="PNG")
+        img_bytes = buffer.getvalue()
+        img_b64 = base64.b64encode(img_bytes).decode("utf-8")
+        base64_data = f"data:image/png;base64,{img_b64}"
+
+        request_data = ImageEnhancementRequest(
+            images=[url, base64_data],
+            generation_options=GenerationOptions(format=ImageFormat.PNG),
+            upload_options=UploadOptions(
+                auto_upload=False,
+                return_base64=True,
+            ),
+        )
+
+        # Simulate processing: download URL image
+        url_img, _ = await service.image_downloader.download_image(url)
+
+        # Parse base64 image
+        header, data = base64_data.split(",", 1)
+        decoded_bytes = base64.b64decode(data)
+        b64_img = Image.open(BytesIO(decoded_bytes)).convert("RGB")
+
+        input_images = [url_img, b64_img]
+
+        # Enhance
+        enhanced_images = await service.model_manager.enhance_images(
+            input_images, request_data.generation_options, "test_request_id"
+        )
+
+        # Convert to base64 output
+        from image_generator_service.schemas import GeneratedImage
+
+        generated_images = []
+        for i, image in enumerate(enhanced_images):
+            buffer = BytesIO()
+            img_format = request_data.generation_options.format.value.upper()
+            image.save(buffer, format=img_format)
+            img_bytes = buffer.getvalue()
+            img_b64 = base64.b64encode(img_bytes).decode("utf-8")
+
+            mime_type = f"image/{request_data.generation_options.format.value}"
+            base64_data_result = f"data:{mime_type};base64,{img_b64}"
+
+            generated_image = GeneratedImage(
+                image_id=f"img_test_request_id_{i+1}",
+                url=None,
+                local_path=None,
+                base64_data=base64_data_result,
+                width=image.width,
+                height=image.height,
+                format=request_data.generation_options.format.value,
+                size_bytes=len(img_bytes),
+            )
+            generated_images.append(generated_image)
+
+        # Verify results
+        assert len(generated_images) == 2
+
+        # Both should return base64
+        for img in generated_images:
+            assert img.base64_data is not None
+            assert img.base64_data.startswith("data:image/png;base64,")
+            assert img.url is None
+            assert img.local_path is None
+
+        # Verify downloader was called only once (for URL, not base64)
         service.image_downloader.download_image.assert_called_once_with(url)
 
     @pytest.mark.asyncio

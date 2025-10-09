@@ -257,10 +257,27 @@ class TestSchemas:
         assert models_response.total_count == 3
 
     def test_image_format_enum(self):
-        """Test ImageFormat enum."""
+        """Test ImageFormat enum with all supported formats."""
         assert ImageFormat.PNG == "png"
         assert ImageFormat.JPEG == "jpeg"
+        assert ImageFormat.JPG == "jpg"
         assert ImageFormat.WEBP == "webp"
+        assert ImageFormat.BMP == "bmp"
+        assert ImageFormat.TIFF == "tiff"
+        assert ImageFormat.TIF == "tif"
+        assert ImageFormat.GIF == "gif"
+
+        # Test that all formats are accessible
+        all_formats = [f.value for f in ImageFormat]
+        assert len(all_formats) == 8
+        assert "png" in all_formats
+        assert "jpeg" in all_formats
+        assert "jpg" in all_formats
+        assert "webp" in all_formats
+        assert "bmp" in all_formats
+        assert "tiff" in all_formats
+        assert "tif" in all_formats
+        assert "gif" in all_formats
 
     def test_image_host_provider_enum(self):
         """Test ImageHostProvider enum."""

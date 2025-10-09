@@ -1,0 +1,15 @@
+version: '3.8'
+
+# Offline Deployment Override
+# Use with: docker-compose -f docker-compose.yml -f docker-compose.offline.yml up -d
+
+services:
+  image-enhancement-service:
+    environment:
+      # Force offline mode - prevent any internet access to HuggingFace Hub
+      - HF_HUB_OFFLINE=1
+      - TRANSFORMERS_OFFLINE=1
+      - HF_DATASETS_OFFLINE=1
+      
+      # Optional: Disable pip index for complete offline mode
+      - PIP_NO_INDEX=1

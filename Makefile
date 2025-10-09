@@ -24,23 +24,6 @@ build-multi: ## Build multi-platform image (AMD64 + ARM64)
 build-cpu: ## Build CPU-only optimized image
 	docker build -f dockerfiles/Dockerfile.cpu -t image-enhancement-service:cpu .
 
-build-minimal: ## Build minimal image for testing
-	docker build -f dockerfiles/Dockerfile.minimal -t image-enhancement-service:minimal .
-
-build-nocurl: ## Build without curl (for network-restricted environments)
-	docker build -f dockerfiles/Dockerfile.nocurl -t image-enhancement-service:nocurl .
-
-build-simple: ## Build simple version with system tools
-	docker build -f dockerfiles/Dockerfile.simple -t image-enhancement-service:simple .
-
-build-all: ## Build all Dockerfile variants
-	@echo "Building all Dockerfile variants..."
-	$(MAKE) build
-	$(MAKE) build-cpu
-	$(MAKE) build-minimal
-	$(MAKE) build-nocurl
-	@echo "All variants built successfully!"
-
 up: ## Start the service
 	docker-compose up -d
 	@echo "Service started. Check status with: make status"
@@ -49,7 +32,7 @@ up-dev: ## Start the service in development mode (with logs)
 	docker-compose up
 
 up-gpu: ## Start the service with GPU support
-	docker-compose -f docker-compose.yml -f docker-compose.gpu.yml up -d
+	docker-compose -f docker-compose.yml -f docker-compose.gpu.yml -f docker-compose.offline.yml up -d
 
 down: ## Stop the service
 	docker-compose down
@@ -70,9 +53,8 @@ logs-all: ## Show all services logs
 	docker-compose logs -f
 
 # Maintenance operations
-clean: ## Clean up stopped containers and unused images
+clean:
 	docker-compose down --remove-orphans
-	docker image prune -f
 
 clean-all: ## Clean up everything (including volumes - CAREFUL!)
 	@echo "WARNING: This will delete all data including model cache!"
@@ -104,10 +86,6 @@ detect-docker-gpu: ## Check if Docker can access GPU
 	fi
 
 # Model operations
-download-model: ## Pre-download the model
-	docker-compose run --rm image-enhancement-service \
-		huggingface-cli download caidas/swin2SR-lightweight-x2-64
-
 model-status: ## Check model cache status
 	@echo "Model cache directory contents:"
 	@ls -la ./models/ 2>/dev/null || echo "Models directory not found"
@@ -120,8 +98,6 @@ setup: ## Initial setup - create directories and download model
 	mkdir -p models enhanced_images logs cache/huggingface
 	@echo "Directories created. Building image..."
 	$(MAKE) build-cache
-	@echo "Downloading model..."
-	$(MAKE) download-model
 	@echo "Setup complete! Start the service with: make up"
 
 setup-amd64: ## Setup for AMD64 deployment
@@ -163,14 +139,3 @@ nginx-up: ## Start with Nginx reverse proxy
 
 nginx-logs: ## Show Nginx logs
 	docker-compose logs -f nginx
-
-# Redis operations  
-redis-up: ## Start with Redis
-	docker-compose --profile with-redis up -d
-
-# Full stack
-full-up: ## Start with all services (Nginx + Redis)
-	docker-compose --profile with-nginx --profile with-redis up -d
-
-full-logs: ## Show all services logs
-	docker-compose --profile with-nginx --profile with-redis logs -f

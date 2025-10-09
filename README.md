@@ -7,7 +7,8 @@
 - **AI Image Enhancement**: Super-resolution using SwinIR/Swin2SR models (2x, 4x upscaling)
 - **Flexible Input**: Support base64-encoded images or direct URLs
 - **Flexible Output**: Get enhanced images as base64 data (no disk storage) or upload to cloud
-- **Auto Image Hosting**: Upload enhanced images to Imgur, SM.MS, AWS S3, or local storage
+- **8 Image Formats**: PNG, JPEG/JPG, WebP, BMP, TIFF/TIF, GIF - all mainstream formats supported
+- **Auto Image Hosting**: Upload enhanced images to AWS S3, or local storage
 - **GPU Acceleration**: CUDA/MPS support with automatic CPU fallback
 - **Docker Ready**: Production deployment with docker-compose
 - **REST API**: Built with high-performance Sanic framework
@@ -36,12 +37,10 @@ poetry install
 poetry run image-generator-service --dev
 ```
 
-## 📖 Documentation
+## Documentation
 
-- **[API Reference](docs/API.md)** - Complete API documentation with examples
-- **[Base64 Return Feature](docs/BASE64_FEATURE.md)** - Direct base64 output without disk storage ⭐ NEW
-- **[Docker Deployment](docs/DOCKER.md)** - Docker and cross-platform deployment guide
-- **[Production Deployment](docs/DEPLOYMENT.md)** - Kubernetes, scaling, and monitoring
+- **[API Documentation](docs/API.md)** - Complete API reference and examples
+- **[Deployment Guide](docs/DEPLOYMENT.md)** - Complete deployment guide including production, offline, Kubernetes, and troubleshooting �
 
 ## 💡 Basic Usage
 
@@ -97,8 +96,6 @@ IMG_ENHANCE_IMAGE_HOST_PROVIDER=local  # local/imgur/sm.ms/aws_s3
 IMG_ENHANCE_LOCAL_SAVE_PATH=/app/enhanced_images
 
 # Image Hosting API Keys (if using cloud providers)
-IMGUR_CLIENT_ID=your_client_id
-SMMS_API_KEY=your_api_key
 AWS_ACCESS_KEY_ID=your_access_key
 AWS_SECRET_ACCESS_KEY=your_secret_key
 ```
@@ -116,7 +113,7 @@ docker-compose -f docker-compose.yml -f docker-compose.gpu.yml up -d
 docker-compose --profile with-nginx up -d
 ```
 
-📘 **See [DOCKER.md](docs/DOCKER.md) for cross-platform builds, model caching, and advanced deployment**
+📘 **See [DEPLOYMENT.md](docs/DEPLOYMENT.md) for Docker deployment, cross-platform builds, and advanced configuration**
 
 ## 🛠️ Development
 

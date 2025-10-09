@@ -8,11 +8,10 @@ supporting environment variables, configuration files, and default values.
 
 Author: Duan-JM
 """
-
-import logging
 import os
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Union
+from pathlib import Path
+from typing import Any, Dict, Union
 
 
 @dataclass
@@ -191,9 +190,6 @@ class Config:
         """
         Create necessary directories if they don't exist.
         """
-        import os
-        from pathlib import Path
-
         # Create model cache directory
         Path(self.MODEL_CACHE_DIR).mkdir(parents=True, exist_ok=True)
 

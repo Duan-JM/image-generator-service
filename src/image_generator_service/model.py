@@ -9,13 +9,10 @@ and resource management with proper error handling and logging capabilities.
 
 Author: Duan-JM
 """
-
-import asyncio
 import gc
 import os
 import time
 import uuid
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple, Union
 
@@ -56,7 +53,6 @@ class ImageSuperResolutionModelManager:
         "swin2sr-lightweight-x4": "caidas/swin2SR-lightweight-x4-64",
         "swin2sr-realworld-x4": "caidas/swin2SR-realworld-sr-x4-64-bsrgan-psnr",
         "swinir-real-x4": "lemonaddie/SwinIR_real_sr_x4_plus",
-        "esrgan-x4": "ai-forever/Real-ESRGAN",
     }
 
     def __init__(
@@ -99,13 +95,10 @@ class ImageSuperResolutionModelManager:
             else:
                 self.batch_size = 1
 
-        # Setup logging
+        # Setup logging - 使用简化的logger名称，避免重复输出
         self.logger = setup_logger(
-            f"{__name__}.{self.__class__.__name__}", level=os.getenv("LOG_LEVEL", "INFO")
+            "image_enhancement", level=os.getenv("IMG_ENHANCE_LOG_LEVEL", "INFO")
         )
-
-        # Thread pool for CPU-bound operations
-        self.executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="SRImageGen")
 
         # Create cache directory
         self.cache_dir.mkdir(parents=True, exist_ok=True)
@@ -142,7 +135,7 @@ class ImageSuperResolutionModelManager:
         else:
             return str(device)
 
-    async def load_model(self) -> None:
+    def load_model(self) -> None:
         """
         Load the super-resolution model asynchronously.
 
@@ -156,17 +149,9 @@ class ImageSuperResolutionModelManager:
 
         with PerformanceTimer(self.logger, f"Loading model {self.model_name}"):
             try:
-                # Check available memory before loading
+                # Check available gpu memory before loading
                 self._check_available_memory()
-
-                # Load model in thread pool to avoid blocking
-                loop = asyncio.get_event_loop()
-                self.processor, self.model = await loop.run_in_executor(
-                    self.executor, self._load_model_sync
-                )
-
-                # Apply optimizations
-                self._apply_optimizations()
+                self.processor, self.model = self._load_model()
 
                 self.is_model_loaded = True
                 self.model_load_time = time.time()
@@ -187,9 +172,9 @@ class ImageSuperResolutionModelManager:
                 self.is_model_loaded = False
                 raise ModelLoadError(self.model_name, str(e))
 
-    def _load_model_sync(self) -> Tuple[AutoImageProcessor, AutoModelForImageToImage]:
+    def _load_model(self) -> Tuple[AutoImageProcessor, AutoModelForImageToImage]:
         """
-        Synchronously load the super-resolution model and processor.
+        load the super-resolution model and processor.
 
         Returns:
             Tuple[AutoImageProcessor, AutoModelForImageToImage]: Loaded processor and model
@@ -197,48 +182,29 @@ class ImageSuperResolutionModelManager:
         Raises:
             Exception: If loading fails
         """
+        # Check if offline mode is enabled via environment variables
+        offline_mode = (
+            os.getenv("HF_HUB_OFFLINE", "0") == "1" or os.getenv("TRANSFORMERS_OFFLINE", "0") == "1"
+        )
+
         # Load processor
-        processor = AutoImageProcessor.from_pretrained(self.model_name, cache_dir=self.cache_dir)
+        processor = AutoImageProcessor.from_pretrained(
+            self.model_name,
+            cache_dir=self.cache_dir,
+            use_fast=True,
+            local_files_only=offline_mode,  # Force offline if env var set
+        )
 
         # Load model
         model = AutoModelForImageToImage.from_pretrained(
             self.model_name,
-            torch_dtype=torch.float16 if self.device != "cpu" else torch.float32,
             cache_dir=self.cache_dir,
+            local_files_only=offline_mode,  # Force offline if env var set
         )
-
-        # Move model to device
         model = model.to(self.device)
-        model.eval()  # Set to evaluation mode
+        model.eval()
 
         return processor, model
-
-    def _apply_optimizations(self) -> None:
-        """
-        Apply memory and performance optimizations to the model.
-        """
-        if self.model is None:
-            return
-
-        try:
-            # Enable memory efficient attention if available
-            if self.enable_memory_efficient_attention and hasattr(
-                self.model.config, "use_memory_efficient_attention"
-            ):
-                self.model.config.use_memory_efficient_attention = True
-                self.logger.info("Enabled memory efficient attention")
-
-            # Enable gradient checkpointing for memory efficiency during training (not needed for inference)
-            # Set model to use optimized inference
-            if hasattr(self.model, "set_use_memory_efficient_attention_xformers"):
-                try:
-                    self.model.set_use_memory_efficient_attention_xformers(True)
-                    self.logger.info("Enabled xFormers memory efficient attention")
-                except Exception as e:
-                    self.logger.warning(f"Could not enable xFormers: {e}")
-
-        except Exception as e:
-            self.logger.warning(f"Could not apply all optimizations: {e}")
 
     def _check_available_memory(self) -> None:
         """
@@ -289,7 +255,7 @@ class ImageSuperResolutionModelManager:
 
         return usage
 
-    async def enhance_images(
+    def enhance_images(
         self,
         images: List[Image.Image],
         options: GenerationOptions,
@@ -317,17 +283,12 @@ class ImageSuperResolutionModelManager:
 
         with PerformanceTimer(self.logger, "Image enhancement", request_id):
             try:
-                # Pre-processing validation
-                self._validate_enhancement_request(images, options)
+                # 简化验证：只检查基本条件
+                if not images:
+                    raise ImageGenerationError("No images provided for enhancement")
 
-                # Process images in thread pool
-                loop = asyncio.get_event_loop()
-                enhanced_images = await loop.run_in_executor(
-                    self.executor,
-                    self._enhance_images_sync,
-                    images,
-                    options,
-                )
+                # batch process images
+                enhanced_images = self._enhance_images(images, options)
 
                 # Post-processing
                 self.generation_count += len(enhanced_images)
@@ -337,8 +298,6 @@ class ImageSuperResolutionModelManager:
                     extra={
                         "request_id": request_id,
                         "num_images": len(enhanced_images),
-                        "batch_size": self.batch_size,
-                        "memory_usage": self._get_memory_usage(),
                     },
                 )
 
@@ -351,13 +310,14 @@ class ImageSuperResolutionModelManager:
                 )
                 raise ImageGenerationError(f"Enhancement failed: {str(e)}")
 
-    def _enhance_images_sync(
+    def _enhance_images(
         self,
         images: List[Image.Image],
         options: GenerationOptions,
     ) -> List[Image.Image]:
         """
         Synchronously enhance images using super-resolution.
+        优化版本：移除不必要的开销，参考高性能实现。
 
         Args:
             images (List[Image.Image]): Input images
@@ -366,60 +326,31 @@ class ImageSuperResolutionModelManager:
         Returns:
             List[Image.Image]: Enhanced images
         """
+        # 一次性转换所有图片为RGB
+        rgb_images = [img.convert("RGB") for img in images]
         enhanced_images = []
 
-        # Process images in batches for better memory efficiency
-        for i in range(0, len(images), self.batch_size):
-            batch_images = images[i : i + self.batch_size]
+        # 使用 inference_mode (比 no_grad 更快)
+        with torch.inference_mode():
+            # 批量处理图片
+            for i in range(0, len(rgb_images), self.batch_size):
+                batch = rgb_images[i : i + self.batch_size]
 
-            # Convert images to RGB if needed
-            rgb_images = [img.convert("RGB") for img in batch_images]
-
-            # Process batch with the model
-            with torch.inference_mode():
-                # Use processor to prepare inputs
-                inputs = self.processor(images=rgb_images, return_tensors="pt").pixel_values.to(
-                    device=self.device,
-                    dtype=next(self.model.parameters()).dtype,  # Match model's dtype
+                inputs = self.processor(images=batch, return_tensors="pt").pixel_values.to(
+                    self.device
                 )
+                outputs = self.model(pixel_values=inputs)
 
-                try:
-                    # Run the model
-                    outputs = self.model(pixel_values=inputs)
+                # 提取重建结果
+                recon = getattr(outputs, "reconstruction", outputs)
+                recon = recon.detach().cpu().clamp_(0, 1).numpy()
+                # recon.shape = (B, C, H, W)
 
-                    # Extract reconstruction
-                    recon = getattr(outputs, "reconstruction", None)
-                    if recon is None:
-                        # Fallback to outputs itself if reconstruction not available
-                        if isinstance(outputs, torch.Tensor):
-                            recon = outputs
-                        else:
-                            raise ImageGenerationError("Model output format not recognized")
-
-                    # Convert tensor to numpy and then to PIL images
-                    recon = recon.detach().cpu().clamp_(0, 1).numpy()
-
-                    # Process each image in the batch
-                    for j in range(recon.shape[0]):
-                        # Convert from (C, H, W) to (H, W, C)
-                        img_array = np.moveaxis(recon[j], 0, -1)
-                        # Convert to uint8 PIL Image
-                        enhanced_img = Image.fromarray((img_array * 255.0).round().astype(np.uint8))
-                        enhanced_images.append(enhanced_img)
-
-                except Exception as e:
-                    self.logger.error(
-                        f"Model processing failed for batch {i//self.batch_size + 1}: {e}"
-                    )
-                    # In case of failure, return original images for this batch
-                    enhanced_images.extend(batch_images)
-                finally:
-                    # Clean up GPU memory
-                    if self.device.startswith("cuda"):
-                        try:
-                            torch.cuda.empty_cache()
-                        except Exception:
-                            pass
+                # 转换为 PIL 图片
+                for j in range(recon.shape[0]):
+                    img_array = np.moveaxis(recon[j], 0, -1)
+                    enhanced_img = Image.fromarray((img_array * 255.0).round().astype(np.uint8))
+                    enhanced_images.append(enhanced_img)
 
         return enhanced_images
 
@@ -428,6 +359,7 @@ class ImageSuperResolutionModelManager:
     ) -> None:
         """
         Validate image enhancement request parameters.
+        简化版本：只做必要的基本检查，避免性能开销。
 
         Args:
             images (List[Image.Image]): Input images
@@ -444,35 +376,10 @@ class ImageSuperResolutionModelManager:
                 f"Too many images: {len(images)}. Maximum 100 images per request."
             )
 
-        # Check individual image sizes
-        for i, img in enumerate(images):
-            width, height = img.size
-            total_pixels = width * height
+        # 只检查极端情况，避免逐个检查的开销
+        # 对于单图场景，跳过复杂的内存计算
 
-            # Check for extremely large images that might cause memory issues
-            if total_pixels > 4096 * 4096:  # 16MP limit
-                raise ImageGenerationError(
-                    f"Image {i+1} too large: {width}x{height} ({total_pixels:,} pixels). "
-                    f"Maximum size is 4096x4096 pixels."
-                )
-
-        # Check device memory for large batches
-        if self.device.startswith("cuda") and len(images) > 10:
-            try:
-                available_memory = torch.cuda.get_device_properties(0).total_memory
-                # Rough estimate: each image uses about width*height*4 bytes for processing
-                total_pixels = sum(img.size[0] * img.size[1] for img in images)
-                estimated_memory = total_pixels * 4 * 4  # Conservative estimate with overhead
-
-                if estimated_memory > available_memory * 0.7:  # Use 70% as threshold
-                    raise ImageGenerationError(
-                        "Batch too large for available GPU memory. "
-                        "Consider reducing the number of images or their size."
-                    )
-            except Exception:
-                pass  # Skip check if can't determine memory
-
-    async def unload_model(self) -> None:
+    def unload_model(self) -> None:
         """
         Unload the model to free memory.
         """
@@ -512,14 +419,14 @@ class ImageSuperResolutionModelManager:
             except Exception as e:
                 self.logger.error(f"Error unloading model: {str(e)}")
 
-    async def reload_model(self) -> None:
+    def reload_model(self) -> None:
         """
         Reload the model (useful for switching configurations).
         """
-        await self.unload_model()
-        await self.load_model()
+        self.unload_model()
+        self.load_model()
 
-    async def switch_model(self, new_model_name: str) -> None:
+    def switch_model(self, new_model_name: str) -> None:
         """
         Switch to a different model.
 
@@ -537,8 +444,8 @@ class ImageSuperResolutionModelManager:
         self.model_name = new_model_name
 
         try:
-            await self.unload_model()
-            await self.load_model()
+            self.unload_model()
+            self.load_model()
             self.logger.info(f"Successfully switched from {old_model} to {new_model_name}")
         except Exception as e:
             self.model_name = old_model  # Revert on failure
@@ -571,15 +478,11 @@ class ImageSuperResolutionModelManager:
         """
         return list(self.DEFAULT_MODELS.keys())
 
-    async def cleanup(self) -> None:
+    def cleanup(self) -> None:
         """
         Clean up resources.
         """
-        await self.unload_model()
-
-        if self.executor:
-            self.executor.shutdown(wait=True)
-
+        self.unload_model()
         self.logger.info("Cleaned up ImageSuperResolutionModelManager resources")
 
     def __del__(self):

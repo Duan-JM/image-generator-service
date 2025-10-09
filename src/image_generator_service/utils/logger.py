@@ -16,7 +16,7 @@ import sys
 import time
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, Optional, Union
+from typing import Dict, Optional
 
 
 class JSONFormatter(logging.Formatter):
@@ -140,7 +140,7 @@ class RequestLogger:
             },
         )
 
-    def log_generation_start(self, request_id: str, prompt: str, **kwargs):
+    def log_generation_start(self, request_id: str, info: str, **kwargs):
         """
         Log the start of image generation.
 
@@ -153,7 +153,7 @@ class RequestLogger:
             "Image generation started",
             extra={
                 "request_id": request_id,
-                "prompt": prompt[:100] + "..." if len(prompt) > 100 else prompt,
+                "info": info,
                 "event": "generation_start",
                 **kwargs,
             },
@@ -261,11 +261,15 @@ def setup_logger(
         logging.Logger: Configured logger
     """
     logger = logging.getLogger(name)
+
+    # memo: 如果 logger 已经配置过，直接返回，避免重复添加 handler
+    if logger.handlers:
+        return logger
+
     logger.setLevel(getattr(logging, level.upper()))
 
-    # Remove existing handlers to avoid duplicates
-    for handler in logger.handlers[:]:
-        logger.removeHandler(handler)
+    # memo: 禁止日志传播到父 logger，避免重复输出
+    logger.propagate = False
 
     # Choose formatter
     if json_format:

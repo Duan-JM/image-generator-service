@@ -17,11 +17,20 @@ from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_valid
 
 
 class ImageFormat(str, Enum):
-    """Supported image formats."""
+    """Supported image formats for output.
+
+    Note: All common image formats are supported for input.
+    This enum defines the available output formats.
+    """
 
     PNG = "png"
     JPEG = "jpeg"
+    JPG = "jpg"  # Alias for JPEG
     WEBP = "webp"
+    BMP = "bmp"
+    TIFF = "tiff"
+    TIF = "tif"  # Alias for TIFF
+    GIF = "gif"
 
 
 class ImageHostProvider(str, Enum):

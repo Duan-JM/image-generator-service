@@ -12,7 +12,7 @@ Author: Duan-JM
 import asyncio
 import logging
 from io import BytesIO
-from typing import Optional, Tuple
+from typing import Tuple
 from urllib.parse import urlparse
 
 import httpx

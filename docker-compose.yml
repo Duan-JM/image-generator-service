@@ -58,12 +58,16 @@ services:
       - TRANSFORMERS_CACHE=/app/models
       - HF_HUB_CACHE=/app/models
       
+      # Offline Mode (for air-gapped/no-internet environments)
+      # Uncomment these lines to force offline mode and prevent any internet access
+      # - HF_HUB_OFFLINE=1
+      # - TRANSFORMERS_OFFLINE=1
+      # - HF_DATASETS_OFFLINE=1
+      
     volumes:
       # Persistent model cache (critical for avoiding re-downloads)
       - ./models:/app/models:cached
       - ./cache/huggingface:/home/imggen_user/.cache/huggingface:cached
-      # Enhanced images storage
-      - ./enhanced_images:/app/enhanced_images
       # Logs storage
       - ./logs:/app/logs
       
@@ -98,19 +102,6 @@ services:
       - image-enhancement-service
     profiles:
       - "with-nginx"
-      
-  # Optional: Redis for caching/rate limiting
-  redis:
-    image: redis:alpine
-    container_name: image-enhancement-redis
-    restart: unless-stopped
-    ports:
-      - "6379:6379"
-    command: redis-server --appendonly yes
-    volumes:
-      - redis_data:/data
-    profiles:
-      - "with-redis"
       
 volumes:
   redis_data:

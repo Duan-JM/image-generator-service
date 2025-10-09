@@ -11,15 +11,13 @@ Author: Duan-JM
 
 import asyncio
 import base64
-import json
 import os
 import uuid
 from abc import ABC, abstractmethod
 from datetime import datetime
 from io import BytesIO
 from pathlib import Path
-from typing import Any, Dict, Optional, Tuple, Union
-from urllib.parse import urljoin
+from typing import Any, Dict, Optional, Tuple
 
 import httpx
 from PIL import Image
@@ -27,6 +25,13 @@ from PIL import Image
 from .schemas import ImageHostProvider, UploadOptions
 from .utils.exceptions import ConfigurationError, ImageUploadError
 from .utils.logger import PerformanceTimer, setup_logger
+
+
+def normalize_image_format(format_str: str) -> str:
+    """Normalize image format string for PIL/Pillow compatibility."""
+    format_upper = format_str.upper()
+    format_mapping = {"JPG": "JPEG", "TIF": "TIFF"}
+    return format_mapping.get(format_upper, format_upper)
 
 
 class ImageHostingProvider(ABC):
@@ -80,7 +85,15 @@ class ImageHostingProvider(ABC):
             bytes: Image bytes
         """
         buffer = BytesIO()
-        image.save(buffer, format=format.upper())
+        pil_format = normalize_image_format(format)
+
+        # Handle JPEG format: convert RGBA to RGB if needed
+        if pil_format == "JPEG" and image.mode in ("RGBA", "LA", "P"):
+            rgb_image = image.convert("RGB")
+            rgb_image.save(buffer, format=pil_format, quality=95)
+        else:
+            image.save(buffer, format=pil_format)
+
         return buffer.getvalue()
 
 
@@ -303,8 +316,17 @@ class LocalStorageProvider(ImageHostingProvider):
         unique_filename = f"{name}_{timestamp}_{uuid.uuid4().hex[:8]}{ext}"
         file_path = storage_path / unique_filename
 
-        # Save image
-        image.save(file_path, format="PNG" if ext.lower() == ".png" else "JPEG")
+        # Determine format from extension
+        ext_lower = ext.lower().lstrip(".")
+        pil_format = normalize_image_format(ext_lower)
+
+        # Save image with format-specific handling
+        if pil_format == "JPEG" and image.mode in ("RGBA", "LA", "P"):
+            # JPEG doesn't support transparency
+            rgb_image = image.convert("RGB")
+            rgb_image.save(file_path, format=pil_format, quality=95)
+        else:
+            image.save(file_path, format=pil_format)
 
         metadata = {
             "provider": "local",
@@ -371,7 +393,7 @@ class AwsS3Provider(ImageHostingProvider):
             )
 
             # Generate unique key
-            timestamp = datetime.utcnow().strftime("%Y/%m/%d")
+            timestamp = datetime.strftime("%Y/%m/%d")
             key = f"generated-images/{timestamp}/{uuid.uuid4().hex}_{filename}"
 
             # Convert image to bytes
