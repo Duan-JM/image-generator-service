@@ -309,6 +309,13 @@ class ImageSuperResolutionModelManager:
                     extra={"request_id": request_id, "num_images": len(images)},
                 )
                 raise ImageGenerationError(f"Enhancement failed: {str(e)}")
+            finally:
+                # Clean up GPU memory
+                if self.device.startswith("cuda"):
+                    try:
+                        torch.cuda.empty_cache()
+                    except Exception:
+                        pass
 
     def _enhance_images(
         self,
@@ -316,8 +323,7 @@ class ImageSuperResolutionModelManager:
         options: GenerationOptions,
     ) -> List[Image.Image]:
         """
-        Synchronously enhance images using super-resolution.
-        优化版本：移除不必要的开销，参考高性能实现。
+        Enhance images using super-resolution.
 
         Args:
             images (List[Image.Image]): Input images
